@@ -15,7 +15,7 @@ function trainer_required(): array
     $user = current_user();
     if (!$user) respond(['error' => 'Please sign in to continue.'], 401);
     if ($user['role'] !== 'trainer') respond(['error' => 'This area is for club trainers.'], 403);
-    $query = database()->prepare('SELECT id AS trainer_id, name, specialization, experience, education FROM trainers WHERE user_id = ?');
+    $query = database()->prepare('SELECT id AS trainer_id, name, specialization, experience, education, bio FROM trainers WHERE user_id = ?');
     $query->execute([$user['id']]);
     $trainer = $query->fetch();
     if (!$trainer) respond(['error' => 'Your account is not linked to a trainer profile. Please contact the administrator.'], 403);
@@ -132,8 +132,9 @@ function trainer_action(string $action, array $input, PDO $db): void
         $specialization = text_field($input, 'specialization', 200);
         $education = text_field($input, 'education', 1000, false);
         $experience = number_field($input, 'experience', 0, 80);
-        $db->prepare('UPDATE trainers SET specialization = ?, education = ?, experience = ? WHERE id = ?')
-            ->execute([$specialization, $education, $experience, $trainer['trainer_id']]);
+        $bio = text_field($input, 'bio', 600, false);
+        $db->prepare('UPDATE trainers SET specialization = ?, education = ?, experience = ?, bio = ? WHERE id = ?')
+            ->execute([$specialization, $education, $experience, $bio, $trainer['trainer_id']]);
         respond(['message' => 'Your profile has been updated.']);
     }
 

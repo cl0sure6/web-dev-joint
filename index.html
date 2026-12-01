@@ -49,8 +49,8 @@
                 </div>
                 <figure class="hero-photo">
                     <img src="assets/gym.jpg" alt="A spacious gym with strength equipment and natural light" width="1400" height="933" fetchpriority="high">
-                    <figcaption><span>SPACE TO FIND YOUR FORM</span><span>01 / THE CLUB</span></figcaption>
                     <div class="photo-note"><span class="eyebrow">ONE SESSION AT A TIME</span><strong>Progress<br>looks good on you.</strong><span aria-hidden="true">↗</span></div>
+                    <figcaption><span>SPACE TO FIND YOUR FORM</span><span>01 / THE CLUB</span></figcaption>
                 </figure>
             </div>
             <div class="club-strip"><span>STRENGTH</span><span aria-hidden="true">✳</span><span>MOVEMENT</span><span aria-hidden="true">✳</span><span>RECOVERY</span><span aria-hidden="true">✳</span><span>COMMUNITY</span><span aria-hidden="true">✳</span></div>
@@ -79,7 +79,7 @@
                 <div id="reviews-grid" class="reviews-grid"><div class="review-empty"><span class="quote-mark" aria-hidden="true">“</span><p>Your first session.<br>Your new personal best.<br>Your reason to come back.</p><span class="small-note">Member stories will appear here.</span></div></div>
                 <form id="review-form" class="review-form stacked-form" hidden>
                     <h3>Tell us about your experience.</h3><p id="review-access" class="small-note"><a href="account/login.php">Sign in to your member account</a> to leave a review.</p>
-                    <fieldset id="review-fields" disabled><legend class="sr-only">Your review</legend><label>Rating<select name="rating" required><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Okay</option><option value="2">2 — Could be better</option><option value="1">1 — Poor</option></select></label><label>Your story<textarea name="comment" maxlength="2000" rows="3" required></textarea></label><button type="submit" class="button">Submit review ↗</button></fieldset><p id="review-status" class="form-status" role="status" aria-live="polite"></p>
+                    <fieldset id="review-fields" disabled><legend class="sr-only">Your review</legend><label>Rating<select name="rating" required><option value="">Choose a rating</option><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Okay</option><option value="2">2 — Could be better</option><option value="1">1 — Poor</option></select></label><label>Your story<textarea name="comment" maxlength="2000" rows="3" required></textarea></label><button type="submit" class="button">Submit review ↗</button></fieldset><p id="review-status" class="form-status" role="status" aria-live="polite"></p>
                 </form>
             </section>
 
@@ -419,6 +419,8 @@
                 </article>
 
             </div>
+
+            <p id="coaches-empty" class="small-note coaches-empty" hidden>No coaches in this group yet. Try another filter.</p>
 
             <!-- Bottom CTA -->
             <div class="coaches-bottom">

@@ -78,7 +78,9 @@ php scripts/create-admin.php admin@example.com "Club administrator"
 ### Public website (`index.html`)
 Home, Sport zones, Coaches, Memberships & Pricing, Schedule, Group exercises, Online booking,
 News, Reviews, FAQ and Contacts — one navigation, header and footer, responsive layout.
-Schedule filtering by day and class, coach and class filters, live availability. Booking is for members:
+Coach cards are loaded from the `trainers` table (photo, bio, experience and the classes each coach
+teaches); admins and trainers edit them. Schedule filtering by day and class, coach and class filters,
+live availability. Booking is for members:
 a visitor who picks a class is asked to sign in or register, the choice is kept, and after sign-in the
 *Online booking* page confirms it in one click.
 
@@ -120,6 +122,7 @@ user management; membership assignment with payment; club information.
 | Requirement | Where |
 |-------------|-------|
 | 8–10 pages / sections, navigation, responsive design | `index.html` (11 sections), `account/` (4), `trainer/` (2), `admin/` (13 + memberships page), `style.css` |
+| Valid semantic HTML | All pages pass the W3C Nu HTML Checker with 0 errors — server output and the DOM after JavaScript renders data (one intentional warning: `role="list"` on the pricing list keeps it announced as a list in Safari/VoiceOver) |
 | Search, filter, sort, pagination | Schedule filters (`script.js`), admin table search/sort and bookings browser (`admin/script.js`, `backend/reports.php`) |
 | User and admin interfaces with different permissions | Three account roles (member, trainer, admin) plus visitors without an account — `member_required()`, `trainer_required()`, `is_admin()` in `api.php`, `backend/*-api.php`, `account/`, `trainer/`, `admin/` |
 | Registration, login, logout, profile | `backend/member-api.php`, `account/` |
@@ -131,7 +134,7 @@ user management; membership assignment with payment; club information.
 | ≥ 3 JavaScript features, DOM, events, client validation | Schedule & booking, account page, admin editors, live table search/sort, sign-in/registration and profile form validation, confirmation dialogs |
 | ≥ 2 AJAX operations, JSON endpoints, loading/empty/error states | `api.php?action=public-schedule`, `member-schedule`, `admin-bookings`, `admin-reports`, … |
 | Security | Prepared statements, `password_hash`, CSRF tokens, escaping (`escape()` / `escapeHtml`), rate limiting, session regeneration, ownership checks, whitelisted table/sort names |
-| Testing (≥ 10 cases) | `TESTING.md` (29 cases), `tests/member-integration.cjs` |
+| Testing (≥ 10 cases) | `TESTING.md` (30 cases), `tests/member-integration.cjs` (57 check groups) |
 
 ## Run the automated tests
 

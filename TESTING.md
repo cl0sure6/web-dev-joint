@@ -35,6 +35,7 @@ Manual cases can be repeated in the browser with the demo accounts from `scripts
 | 27 | Attendance timing | Mark attendance for a session that has not started; for one older than 28 days | boundary | 409 with an explanation; buttons are disabled in the UI before the start |
 | 28 | Attendance | Mark Present, switch to Absent, click again to clear; invalid value `late` | valid / invalid | Summary updates without reload; 422 for `late`; *Reports → Attendance and no-shows* counts the marks |
 | 29 | Remove sign-in | Admin removes a trainer's sign-in while the trainer is signed in | business rule | The trainer's next request returns 401 and redirects to sign-in |
+| 30 | Coaches page | Open *Coaches*; admin edits a trainer's bio/photo, tries photo `../config.local.php` | valid / security | Cards show database trainers with their classes; only images from `assets/` are accepted (422 otherwise) |
 
 ## Errors and edge cases to demonstrate
 

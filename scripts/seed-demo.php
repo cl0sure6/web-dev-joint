@@ -65,6 +65,18 @@ function seed_demo_trainers_and_attendance(PDO $db): string
         $link->execute([(int)$userId, (int)$trainerId]);
         $created++;
     }
+    // Coach cards on the public site come from the database: give demo trainers a photo and a bio.
+    $cards = [
+        'Sophia Williams' => ['assets/coach2.jpg', 'Creating balance between body and mind through mindful movement, flexibility and breathing.'],
+        'Olivia Brown' => ['assets/coach6.jpg', 'Helping members improve posture, flexibility and overall physical well-being.'],
+        'Emma Thompson' => ['assets/coach5.jpg', 'Teaching swimming technique and helping members feel confident and safe in the water.'],
+        'Alex Morgan' => ['assets/coach3.jpg', 'Specializing in functional movement, athletic performance and full-body conditioning.'],
+        'Ruslan Abdrakhmanov' => ['assets/coach1.jpg', 'Helping members build strength, improve endurance and reach their goals safely.'],
+        'Aliya Nurmagambetova' => ['', 'Boxing technique, pad work and conditioning for every level, from first gloves to sparring.'],
+    ];
+    $card = $db->prepare("UPDATE trainers SET photo = ?, bio = ? WHERE name = ? AND photo = '' AND bio = ''");
+    foreach ($cards as $name => [$photo, $bio]) $card->execute([$photo, $bio, $name]);
+
     $marked = 0;
     if (!$db->query("SELECT 1 FROM settings WHERE key = 'demo_attendance_seeded'")->fetchColumn()) {
         // About 85% present, 10% absent, 5% left unmarked, for sessions that already started.

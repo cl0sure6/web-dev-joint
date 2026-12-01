@@ -48,6 +48,16 @@ function date_field(array $input, string $key): string
     return $value;
 }
 
+/** Coach photo: empty or one of the images in assets/ (no uploads, no paths outside assets). */
+function trainer_photo_field(array $input): string
+{
+    $photo = text_field($input, 'photo', 100, false);
+    if ($photo !== '' && (!preg_match('~^assets/[a-z0-9_-]+\.(jpg|png)$~', $photo) || !is_file(__DIR__ . '/' . $photo))) {
+        respond(['error' => 'Choose a photo from the list.'], 422);
+    }
+    return $photo;
+}
+
 function reference_field(array $input, string $key, string $table, bool $optional = false): ?int
 {
     if ($optional && empty($input[$key])) {
@@ -96,6 +106,15 @@ try {
             'memberships' => $connection->query('SELECT * FROM memberships ORDER BY id')->fetchAll(),
             'faqs' => $faqs,
             'news' => $query->fetchAll(),
+            // Coach cards: each trainer with the classes they teach (LEFT JOIN keeps trainers without classes).
+            'trainers' => $connection->query("SELECT t.id, t.name, t.specialization, t.experience, t.education, t.bio, t.photo,
+                    COALESCE(string_agg(DISTINCT c.name, ', ' ORDER BY c.name), '') AS classes,
+                    COUNT(s.id) AS weekly_sessions
+                FROM trainers t
+                LEFT JOIN classes c ON c.trainer_id = t.id
+                LEFT JOIN schedule s ON s.class_id = c.id
+                GROUP BY t.id
+                ORDER BY weekly_sessions DESC, t.name")->fetchAll(),
             'reviews' => $connection->query('SELECT reviews.id, users.name, reviews.rating, reviews.comment, reviews.created_at FROM reviews JOIN users ON users.id = reviews.user_id WHERE published = 1 ORDER BY reviews.id DESC LIMIT 12')->fetchAll(),
         ]);
     }
@@ -375,6 +394,8 @@ try {
                 'specialization' => text_field($input, 'specialization'),
                 'experience' => number_field($input, 'experience', 0, 80),
                 'education' => text_field($input, 'education', 1000, false),
+                'bio' => text_field($input, 'bio', 600, false),
+                'photo' => trainer_photo_field($input),
             ];
             break;
         case 'classes':

@@ -131,3 +131,7 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS attendance TEXT CHECK (attendance 
 
 -- Booking requires a member account: the midterm guest reservations table is retired.
 DROP TABLE IF EXISTS guest_bookings;
+
+-- Public coach cards: photo from assets/ and a short bio, both editable by admins.
+ALTER TABLE trainers ADD COLUMN IF NOT EXISTS photo TEXT NOT NULL DEFAULT '' CHECK (photo = '' OR photo ~ '^assets/[a-z0-9_-]+\.(jpg|png)$');
+ALTER TABLE trainers ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';

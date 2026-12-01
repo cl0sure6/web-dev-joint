@@ -101,12 +101,13 @@ function displayContent(content) {
                 <a href="#contacts" class="pricing-card__action" data-plan="${escapeHtml(plan.name)}">Enquire about this plan</a>
             </article>
         </li>`).join('') : '<li class="small-note">Membership plans will be announced soon. Contact the club for details.</li>';
+    renderCoaches(content.trainers || []);
     document.getElementById('faq-list').innerHTML = content.faqs.length ? content.faqs.map((faq) => `<details><summary>${escapeHtml(faq.question)}</summary><p>${escapeHtml(faq.answer)}</p></details>`).join('') : '<p class="small-note">Have a question? Contact our team below.</p>';
     if (content.news.length) {
         document.getElementById('news-grid').innerHTML = content.news.map((item) => `<article class="news-card"><time class="news-date" datetime="${escapeHtml(item.published_on)}">${formatDate(item.published_on)}</time><p class="eyebrow">${escapeHtml(item.category)}</p><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.body)}</p></article>`).join('');
     }
     if (content.reviews.length) {
-        document.getElementById('reviews-grid').innerHTML = content.reviews.map((review) => `<article class="review-card"><p class="review-stars" aria-label="${review.rating} out of 5 stars">${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}</p><blockquote>${escapeHtml(review.comment)}</blockquote><cite>${escapeHtml(review.name)}</cite><time datetime="${escapeHtml(review.created_at.slice(0, 10))}">${formatDate(review.created_at)}</time></article>`).join('');
+        document.getElementById('reviews-grid').innerHTML = content.reviews.map((review) => `<figure class="review-card"><p class="review-stars" role="img" aria-label="${review.rating} out of 5 stars">${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}</p><blockquote>${escapeHtml(review.comment)}</blockquote><figcaption><cite>${escapeHtml(review.name)}</cite><time datetime="${escapeHtml(review.created_at.slice(0, 10))}">${formatDate(review.created_at)}</time></figcaption></figure>`).join('');
     }
 }
 
@@ -192,81 +193,75 @@ loadClub();
 
 
 // ========================================
-// COACHES PAGE FUNCTIONALITY
+// COACHES PAGE (cards come from the trainers table via api.php?action=content)
 // ========================================
 
-// Coach filtering
-
-const coachFilters = document.querySelectorAll(".coach-filter");
-const coachCards = document.querySelectorAll(".coach-card");
-
-coachFilters.forEach(button => {
-
-    button.addEventListener("click", () => {
-
-        const selectedCategory = button.dataset.filter;
-
-        // Remove active class from all buttons
-        coachFilters.forEach(btn => {
-            btn.classList.remove("active");
-        });
-
-        // Activate clicked button
-        button.classList.add("active");
-
-        // Filter coach cards
-        coachCards.forEach(card => {
-
-            const coachCategory = card.dataset.category;
-
-            if (
-                selectedCategory === "all" ||
-                selectedCategory === coachCategory
-            ) {
-                card.hidden = false;
-            } else {
-                card.hidden = true;
-            }
-
-        });
-
+// Filter buttons use broad groups; a trainer's group is derived from their specialization.
+function coachCategory(specialization) {
+    const text = specialization.toLowerCase();
+    if (/yoga|pilates|stretch/.test(text)) return 'yoga';
+    if (/swim/.test(text)) return 'swimming';
+    if (/functional/.test(text)) return 'functional';
+    if (/strength|boxing|conditioning/.test(text)) return 'strength';
+    return 'other';
+}
+function coachInitials(name) {
+    return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('');
+}
+function renderCoaches(trainers) {
+    const grid = document.querySelector('.coaches-grid');
+    if (!grid || !trainers.length) return; // keep the static fallback cards
+    const total = String(trainers.length).padStart(2, '0');
+    grid.innerHTML = trainers.map((coach, index) => {
+        const photo = coach.photo
+            ? `<img src="${escapeHtml(coach.photo)}" alt="${escapeHtml(coach.name)}" loading="lazy">`
+            : `<span class="coach-initials" aria-hidden="true">${escapeHtml(coachInitials(coach.name))}</span>`;
+        const years = Number(coach.experience);
+        return `<article class="coach-card" data-category="${coachCategory(coach.specialization)}">
+            <div class="coach-image">${photo}<span class="coach-number">${String(index + 1).padStart(2, '0')} / ${total}</span></div>
+            <div class="coach-info">
+                <p class="coach-specialization">${escapeHtml(coach.specialization.toUpperCase())}</p>
+                <h3>${escapeHtml(coach.name)}</h3>
+                <p class="coach-experience">${years} ${years === 1 ? 'year' : 'years'} of experience</p>
+                ${coach.bio ? `<p class="coach-bio">${escapeHtml(coach.bio)}</p>` : ''}
+                <p class="coach-classes">${coach.classes ? `Classes: ${escapeHtml(coach.classes)} · ${coach.weekly_sessions} per week` : 'Personal training by request'}</p>
+                <button type="button" class="coach-book-btn" data-coach="${escapeHtml(coach.name)}">Book a Session <span>↗</span></button>
+            </div>
+        </article>`;
+    }).join('');
+    document.querySelector('.coaches-count span').textContent = total;
+    applyCoachFilter(document.querySelector('.coach-filter.active')?.dataset.filter || 'all');
+}
+function applyCoachFilter(selected) {
+    let visible = 0;
+    document.querySelectorAll('.coach-card').forEach((card) => {
+        card.hidden = selected !== 'all' && card.dataset.category !== selected;
+        if (!card.hidden) visible++;
     });
-
+    document.getElementById('coaches-empty').hidden = visible > 0;
+}
+document.querySelectorAll('.coach-filter').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.classList.contains('active')));
+    button.addEventListener('click', () => {
+        document.querySelectorAll('.coach-filter').forEach((other) => {
+            other.classList.toggle('active', other === button);
+            other.setAttribute('aria-pressed', String(other === button));
+        });
+        applyCoachFilter(button.dataset.filter);
+    });
+});
+// "Book a Session" asks the club for a personal session with this coach (event delegation:
+// works for the static fallback cards and for cards rendered from the database).
+document.querySelector('.coaches-grid')?.addEventListener('click', (event) => {
+    const button = event.target.closest('.coach-book-btn');
+    if (!button) return;
+    const message = document.querySelector("#contact-form textarea[name='message']");
+    if (message) {
+        message.value = `Hello! I would like to book a personal training session with ${button.dataset.coach}. Please contact me with available dates and times.`;
+    }
+    window.location.hash = 'contacts';
 });
 
-
-// ========================================
-// BOOK A SESSION
-// ========================================
-
-const coachBookingButtons =
-    document.querySelectorAll(".coach-book-btn");
-
-coachBookingButtons.forEach(button => {
-
-    button.addEventListener("click", () => {
-
-        const coachName = button.dataset.coach;
-
-        // Get existing contact form
-        const contactMessage = document.querySelector(
-            "#contact-form textarea[name='message']"
-        );
-
-        // Automatically insert selected coach
-        if (contactMessage) {
-
-            contactMessage.value =
-                `Hello! I would like to book a personal training session with ${coachName}. Please contact me with available dates and times.`;
-
-        }
-
-        // Redirect to contact section
-        window.location.hash = "contacts";
-
-    });
-
-});
 
 // ========================================
 // GROUP EXERCISES FUNCTIONALITY

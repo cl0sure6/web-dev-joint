@@ -183,6 +183,14 @@ api(coach,'trainer-week',null,422,'&start=2020-01-01');
 check(true,'Trainer date window is validated');
 api(coach,'trainer-profile',{specialization:'Yoga & Mobility',education:'RYT-500',experience:7});
 check(api(admin,'admin-data').trainers.find(t=>t.name==='Test trainer').specialization==='Yoga & Mobility','Trainer updates own public profile');
+// Coaches page: cards come from the trainers table with the classes each coach teaches.
+const testCoach=api(client(),'content').trainers.find(t=>t.name==='Test trainer');
+check(testCoach&&testCoach.classes.includes('Test yoga')&&testCoach.specialization==='Yoga & Mobility'&&!('user_id' in testCoach),'Public coaches list comes from the database without private fields');
+const coachCard={table:'trainers',id:testCoach.id,name:'Test trainer',specialization:'Yoga & Mobility',experience:7,education:'',bio:'Calm and precise.'};
+api(admin,'save',{...coachCard,photo:'../config.local.php'},422);
+api(admin,'save',{...coachCard,photo:'assets/missing.jpg'},422);
+api(admin,'save',{...coachCard,photo:'assets/coach2.jpg'});
+check(api(client(),'content').trainers.find(t=>t.id===testCoach.id).photo==='assets/coach2.jpg','Admin sets a coach photo only from the assets folder');
 api(coach,'trainer-profile',{specialization:'',education:'',experience:7},422);
 api(coach,'admin-data',null,401);
 api(coach,'member-data',null,403);

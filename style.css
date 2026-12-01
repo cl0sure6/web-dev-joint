@@ -162,7 +162,7 @@ input::placeholder, textarea::placeholder { color: #75776e; }
 .review-empty { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 38px 48px; background: var(--green); }
 .quote-mark { font-size: 110px; font-family: Georgia, serif; line-height: 1; color: #758263; }
 .review-empty p { font-family: Georgia, serif; font-style: italic; font-size: 29px; line-height: 1.35; letter-spacing: -0.02em; }
-.review-card { padding: 26px; border-top: 2px solid var(--ink); }
+.review-card { margin: 0; padding: 26px; border-top: 2px solid var(--ink); }
 .review-stars { color: var(--accent); letter-spacing: 0.15em; font-size: 14px; }
 .review-card blockquote { margin: 20px 0; font-family: Georgia, serif; font-size: 22px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; }
 .review-card cite { font-style: normal; font-size: 12px; font-weight: bold; }
@@ -1666,3 +1666,8 @@ input::placeholder, textarea::placeholder { color: #75776e; }
 .booking-auth {display:flex;flex-direction:column;gap:14px;margin-top:10px;padding-top:20px;border-top:1px solid var(--line)}
 .booking-auth p {color:var(--muted);line-height:1.6}
 .booking-auth .button {align-self:flex-start;margin-top:0}
+
+/* Coach cards rendered from the database */
+.coach-initials {display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:280px;background:var(--green);font-size:64px;font-weight:700;letter-spacing:-.04em;color:var(--ink)}
+.coach-classes {font-size:12px;color:var(--muted);margin:10px 0 0}
+.coaches-empty {margin-top:20px}

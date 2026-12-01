@@ -32,10 +32,10 @@
 .member-callout .button { flex-shrink: 0; }
 .member-row { display: flex; align-items: center; gap: 24px; justify-content: space-between; padding: 24px 0; border-top: 1px solid var(--line); }
 .member-row > div { min-width: 0; overflow-wrap: anywhere; }
-.member-row h3 { font-size: 23px; margin-bottom: 8px; }
+.member-row h2, .member-row h3 { font-size: 23px; margin-bottom: 8px; }
 .member-row p { font-size: 13px; color: var(--muted); }
 .member-row .button { flex-shrink: 0; }
-.member-row--conflict h3 { color: var(--muted); }
+.member-row--conflict h2 { color: var(--muted); }
 .member-row .conflict-note { color: #a62416; font-weight: 600; }
 .class-time { display: block; font-family: Georgia, serif; font-size: 28px; margin-bottom: 10px; }
 .member-empty { padding: 28px 0; color: var(--muted); font-size: 14px; }

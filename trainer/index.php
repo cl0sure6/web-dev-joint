@@ -8,7 +8,7 @@ try {
     $user = current_user();
     $trainer = null;
     if ($user && $user['role'] === 'trainer') {
-        $query = database()->prepare('SELECT name, specialization, experience, education FROM trainers WHERE user_id = ?');
+        $query = database()->prepare('SELECT name, specialization, experience, education, bio FROM trainers WHERE user_id = ?');
         $query->execute([$user['id']]);
         $trainer = $query->fetch() ?: null;
     }
@@ -52,6 +52,7 @@ if (!$trainer) { http_response_code(403); exit('Your account is not linked to a 
             <h2>Coaching details</h2>
             <label>Specialization<input name="specialization" maxlength="200" required value="<?= escape($trainer['specialization']) ?>"></label>
             <label>Experience (years)<input name="experience" type="number" min="0" max="80" step="1" required value="<?= (int) $trainer['experience'] ?>"></label>
+            <label>About you (shown on the Coaches page)<textarea name="bio" rows="3" maxlength="600"><?= escape($trainer['bio']) ?></textarea></label>
             <label>Education & certificates<textarea name="education" rows="4" maxlength="1000"><?= escape($trainer['education']) ?></textarea></label>
             <p class="form-status" role="status"></p>
             <button class="button" type="submit">Save profile ↗</button>

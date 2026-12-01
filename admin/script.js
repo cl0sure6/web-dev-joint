@@ -20,6 +20,8 @@ const editors = {
             { name: 'specialization', label: 'Specialization', max: 200 },
             { name: 'experience', label: 'Experience (years)', type: 'number', min: 0, max: 80, value: 0 },
             { name: 'education', label: 'Education & certificates', type: 'textarea', max: 1000, optional: true },
+            { name: 'bio', label: 'Short bio for the Coaches page', type: 'textarea', max: 600, optional: true },
+            { name: 'photo', label: 'Photo', type: 'select', optional: true, emptyLabel: 'No photo (initials)', options: [...[1, 2, 3, 4, 5, 6].map((n) => [`assets/coach${n}.jpg`, `Coach photo ${n}`])] },
         ],
         columns: ['Name', 'Specialization', 'Experience', 'Education', 'Sign-in'],
         cells: (row) => [row.name, row.specialization, `${row.experience} years`, row.education || '—', row.account_email || 'No sign-in'],
@@ -215,7 +217,7 @@ function fieldHtml(field, value) {
     if (field.type === 'select') {
         let options = field.source ? club[field.source].map((record) => [record.id, record.name]) : field.options;
         if (field.optional) {
-            options = [['', 'Unassigned'], ...options];
+            options = [['', field.emptyLabel || 'Unassigned'], ...options];
         } else if (field.source) {
             options = [['', `Choose a ${field.source === 'classes' ? 'class' : 'trainer'}`], ...options];
         }
