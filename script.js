@@ -375,7 +375,7 @@ groupScheduleButtons.forEach(button => {
 
 
 // ========================================
-// CLASS SCHEDULE & ONLINE BOOKING (SQLite-backed)
+// CLASS SCHEDULE & ONLINE BOOKING (PostgreSQL-backed)
 // ========================================
 const scheduleDays = [...document.querySelectorAll('.schedule-day')];
 const scheduleFilter = document.getElementById('schedule-class-filter');
