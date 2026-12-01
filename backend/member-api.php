@@ -64,15 +64,27 @@ if ($method === 'GET' && $action === 'member-schedule') {
     $member = member_required();
     $date = member_date($_GET);
     $query = $connection->prepare("SELECT s.id, s.start_time, s.room, c.name, c.description, c.duration, c.capacity, t.name AS trainer,
-        (SELECT COUNT(*) FROM bookings b WHERE b.schedule_id=s.id AND b.date=? AND b.status='confirmed') +
-        (SELECT COUNT(*) FROM guest_bookings g WHERE g.schedule_id=s.id AND g.date=? AND g.status='confirmed') AS booked,
+        (SELECT COUNT(*) FROM bookings b WHERE b.schedule_id=s.id AND b.date=? AND b.status='confirmed') AS booked,
         (SELECT b.id FROM bookings b WHERE b.schedule_id=s.id AND b.date=? AND b.user_id=? AND b.status='confirmed') AS booking_id
         FROM schedule s JOIN classes c ON c.id=s.class_id LEFT JOIN trainers t ON t.id=c.trainer_id WHERE s.weekday=? ORDER BY s.start_time, s.id");
-    $query->execute([$date->format('Y-m-d'), $date->format('Y-m-d'), $date->format('Y-m-d'), $member['id'], (int) $date->format('N')]);
+    $query->execute([$date->format('Y-m-d'), $date->format('Y-m-d'), $member['id'], (int) $date->format('N')]);
     $classes = $query->fetchAll();
-    foreach ($classes as &$class) $class['started'] = $date->format('Y-m-d') . ' ' . $class['start_time'] <= date('Y-m-d H:i');
+    foreach ($classes as &$class) {
+        $class['started'] = $date->format('Y-m-d') . ' ' . $class['start_time'] <= date('Y-m-d H:i');
+        // Tell the page which sessions clash with the member's other bookings.
+        $conflict = $class['booking_id'] ? null : find_time_conflict($connection, (int) $member['id'], (int) $class['id'], $date->format('Y-m-d'));
+        $class['conflict'] = $conflict ? $conflict['class_name'] . ' at ' . $conflict['start_time'] : null;
+    }
     unset($class);
     respond(['classes' => $classes]);
+}
+
+/** True when the member already holds a confirmed booking for this session on this date. */
+function member_already_booked(PDO $db, int $userId, int $scheduleId, string $date): bool
+{
+    $query = $db->prepare("SELECT 1 FROM bookings WHERE user_id = ? AND schedule_id = ? AND date = ? AND status = 'confirmed'");
+    $query->execute([$userId, $scheduleId, $date]);
+    return (bool) $query->fetchColumn();
 }
 
 function member_action(string $action, array $input, PDO $db): void
@@ -143,19 +155,23 @@ function member_action(string $action, array $input, PDO $db): void
     }
     $date = member_date($input);
     $id = number_field($input, 'schedule_id', 1, PHP_INT_MAX);
-    // Guest and member requests lock the same schedule row before checking capacity.
+    // Requests for the same session lock its schedule row before checking capacity.
     $db->beginTransaction();
     try {
+        // Lock order is always session row, then member, to avoid deadlocks.
         $query = $db->prepare('SELECT s.*, c.capacity FROM schedule s JOIN classes c ON c.id=s.class_id WHERE s.id=? FOR UPDATE OF s');
         $query->execute([$id]);
         $slot = $query->fetch();
+        // One member cannot hold two overlapping classes: while the member is locked,
+        // check every confirmed reservation that overlaps this session.
+        lock_booking_person($db, (int) $member['id']);
         $error = null;
         if (!$slot || (int) $slot['weekday'] !== (int) $date->format('N')) $error = 'This class does not run on the selected date.';
         elseif ($date->format('Y-m-d') . ' ' . $slot['start_time'] <= date('Y-m-d H:i')) $error = 'This class has already started.';
-        $query = $db->prepare("SELECT
-            (SELECT COUNT(*) FROM bookings WHERE schedule_id=? AND date=? AND status='confirmed') +
-            (SELECT COUNT(*) FROM guest_bookings WHERE schedule_id=? AND date=? AND status='confirmed')");
-        $query->execute([$id, $date->format('Y-m-d'), $id, $date->format('Y-m-d')]);
+        elseif (member_already_booked($db, (int) $member['id'], $id, $date->format('Y-m-d'))) $error = 'You have already booked this class on ' . $date->format('Y-m-d') . '. Find it in My bookings.';
+        elseif ($conflict = find_time_conflict($db, (int) $member['id'], $id, $date->format('Y-m-d'))) $error = conflict_message($conflict);
+        $query = $db->prepare("SELECT COUNT(*) FROM bookings WHERE schedule_id=? AND date=? AND status='confirmed'");
+        $query->execute([$id, $date->format('Y-m-d')]);
         if (!$error && (int) $query->fetchColumn() >= (int) $slot['capacity']) $error = 'This class is full. Please choose another session.';
         if ($error) {
             $db->exec('ROLLBACK');

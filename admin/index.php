@@ -41,6 +41,7 @@ $user = current_user();
             <a href="#faqs"><span>10</span> FAQ</a>
             <a href="#messages"><span>11</span> Inbox</a>
             <a href="#settings"><span>12</span> Club information</a>
+            <a href="#reports"><span>13</span> Reports</a>
         </nav>
         <a class="task-row" href="member-plans.php">Assign member memberships ↗</a>
         <div class="sidebar-footer">

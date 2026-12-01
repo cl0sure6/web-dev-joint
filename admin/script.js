@@ -21,8 +21,8 @@ const editors = {
             { name: 'experience', label: 'Experience (years)', type: 'number', min: 0, max: 80, value: 0 },
             { name: 'education', label: 'Education & certificates', type: 'textarea', max: 1000, optional: true },
         ],
-        columns: ['Name', 'Specialization', 'Experience', 'Education'],
-        cells: (row) => [row.name, row.specialization, `${row.experience} years`, row.education || '—'],
+        columns: ['Name', 'Specialization', 'Experience', 'Education', 'Sign-in'],
+        cells: (row) => [row.name, row.specialization, `${row.experience} years`, row.education || '—', row.account_email || 'No sign-in'],
     },
     classes: {
         title: 'Classes', singular: 'class', description: 'Create the programmes your members will come back for.',
@@ -96,8 +96,8 @@ function findName(table, id) {
     return club[table].find((record) => Number(record.id) === Number(id))?.name || 'Unassigned';
 }
 
-async function request(action, data) {
-    const response = await fetch(`../api.php?action=${encodeURIComponent(action)}`, {
+async function request(action, data, query = '') {
+    const response = await fetch(`../api.php?action=${encodeURIComponent(action)}${query}`, {
         method: data ? 'POST' : 'GET',
         headers: data ? { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken } : {},
         credentials: 'same-origin',
@@ -147,7 +147,7 @@ function renderOverview() {
 
 function render() {
     const hash = window.location.hash.slice(1) || 'overview';
-    activeSection = ['overview', 'users', 'bookings', 'reviews', 'messages', 'settings', ...Object.keys(editors)].includes(hash) ? hash : 'overview';
+    activeSection = ['overview', 'users', 'bookings', 'reviews', 'messages', 'settings', 'reports', ...Object.keys(editors)].includes(hash) ? hash : 'overview';
     document.querySelectorAll('.admin-nav a').forEach((link) => {
         if (link.hash === `#${activeSection}`) {
             link.setAttribute('aria-current', 'page');
@@ -171,19 +171,28 @@ function render() {
         description.textContent = editor.description;
         addButton.textContent = `+ Add ${editor.singular}`;
         const records = activeSection === 'schedule' ? [...club.schedule].sort((first, second) => first.weekday - second.weekday || first.start_time.localeCompare(second.start_time)) : club[activeSection];
-        view.innerHTML = tableHtml(editor.columns, records.map((record) => ({ record, cells: editor.cells(record) })), activeSection);
+        renderSearchableTable(editor, records);
         return;
     }
     const labels = {
         users: ['Members & staff', 'Accounts registered through the member sign-in page. Use Assign member memberships to manage their plans.'],
-        bookings: ['Bookings', 'All class reservations, including cancellations, made through member accounts.'],
+        bookings: ['Bookings', 'All class reservations made through member accounts, including cancellations.'],
         reviews: ['Member stories', 'Approve reviews before they appear on the homepage.'],
         messages: ['The club inbox.', 'Enquiries from the homepage. Reply using the email address provided.'],
         settings: ['Club information', 'Keep the homepage details and contact information up to date.'],
+        reports: ['Reports', 'Statistics calculated by SQL queries over bookings, memberships, payments and reviews.'],
     };
     [title.textContent, description.textContent] = labels[activeSection];
     if (activeSection === 'settings') {
         renderSettings();
+        return;
+    }
+    if (activeSection === 'reports') {
+        renderReports();
+        return;
+    }
+    if (activeSection === 'bookings') {
+        renderBookings();
         return;
     }
     const definitions = {
@@ -192,6 +201,10 @@ function render() {
         reviews: { columns: ['Member', 'Rating', 'Story', 'Status', 'Date'], cells: (row) => [row.name, `${row.rating} / 5`, row.comment, row.published ? 'Published' : 'Pending', row.created_at.slice(0, 10)] },
         messages: { columns: ['From', 'Email', 'Message', 'Status', 'Date'], cells: (row) => [row.name, row.email, row.message, row.is_read ? 'Read' : 'Unread', row.created_at.slice(0, 10)] },
     };
+    if (activeSection === 'users') {
+        view.innerHTML = '<div class="table-scroll"><table class="admin-table"><caption class="sr-only">Users</caption><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Joined</th><th scope="col">Actions</th></tr></thead><tbody>' + club.users.map(user => '<tr><td>' + escapeHtml(user.name) + '</td><td>' + escapeHtml(user.email) + '</td><td>' + escapeHtml(user.role) + '</td><td>' + escapeHtml(user.created_at.slice(0, 10)) + '</td><td>' + (user.role === 'admin' ? 'Protected account' : '<button type="button" class="text-button text-button--danger" data-delete="' + Number(user.id) + '" aria-label="Delete ' + escapeHtml(user.name) + '">Delete</button>') + '</td></tr>').join('') + '</tbody></table></div>';
+        return;
+    }
     const definition = definitions[activeSection];
     view.innerHTML = tableHtml(definition.columns, club[activeSection].map((record) => ({ record, cells: definition.cells(record) })), activeSection, ['reviews', 'messages'].includes(activeSection));
 }
@@ -294,6 +307,10 @@ view.addEventListener('click', async (event) => {
         deletingRecord = { table: activeSection, id: Number(remove.dataset.delete) };
         document.getElementById('delete-status').textContent = '';
         document.getElementById('delete-description').textContent = activeSection === 'trainers' ? 'The trainer will be removed. Their classes will become unassigned.' : 'This will permanently remove the record. Linked bookings or schedules may need to be removed first.';
+        if (activeSection === 'users') {
+            const user = club.users.find(item => Number(item.id) === deletingRecord.id);
+            document.getElementById('delete-description').textContent = 'Permanently delete ' + user.name + ' (' + user.email + ')? Their account, bookings, reviews and assigned memberships will be removed from the database. This cannot be undone. Contact messages remain separate.';
+        }
         deleteDialog.showModal();
     }
     if (toggle) {
@@ -338,3 +355,305 @@ loadData().catch((error) => {
     setStatus(error.message, true);
 });
 
+// ========================================
+// END-TERM: live table search, bookings browser and SQL reports
+// ========================================
+
+// Client-side search and column sorting for editor tables (no page reload).
+let tableSearch = '';
+let tableSort = { column: -1, asc: true };
+function renderSearchableTable(editor, records) {
+    const rows = records.map((record) => ({ record, cells: editor.cells(record) }));
+    const needle = tableSearch.trim().toLowerCase();
+    const filtered = needle ? rows.filter((row) => row.cells.some((cell) => String(cell).toLowerCase().includes(needle))) : rows;
+    if (tableSort.column >= 0) {
+        filtered.sort((a, b) => {
+            const x = a.cells[tableSort.column];
+            const y = b.cells[tableSort.column];
+            const numeric = Number.isFinite(parseFloat(x)) && Number.isFinite(parseFloat(y));
+            const result = numeric ? parseFloat(x) - parseFloat(y) : String(x).localeCompare(String(y));
+            return tableSort.asc ? result : -result;
+        });
+    }
+    view.innerHTML = `<div class="table-toolbar"><label class="toolbar-search">Search ${escapeHtml(editor.title.toLowerCase())}<input type="search" id="table-search" value="${escapeHtml(tableSearch)}" placeholder="Type to filter…"></label><span class="small-note">${filtered.length} of ${rows.length} shown · click a column title to sort</span></div>`
+        + (rows.length && !filtered.length ? '<div class="empty-state"><h2>No matches.</h2><p>Try another search.</p></div>' : tableHtml(editor.columns, filtered, activeSection));
+    view.querySelectorAll('.admin-table th').forEach((th, index) => {
+        if (index >= editor.columns.length) return;
+        th.setAttribute('aria-sort', tableSort.column === index ? (tableSort.asc ? 'ascending' : 'descending') : 'none');
+        th.innerHTML = `<button type="button" class="sort-button" data-sort-column="${index}">${escapeHtml(editor.columns[index])}${tableSort.column === index ? (tableSort.asc ? ' ↑' : ' ↓') : ''}</button>`;
+    });
+    const input = document.getElementById('table-search');
+    input.addEventListener('input', () => {
+        tableSearch = input.value;
+        renderSearchableTable(editor, records);
+        const again = document.getElementById('table-search');
+        again.focus();
+        again.setSelectionRange(again.value.length, again.value.length);
+    });
+    addTrainerAccountButtons();
+    view.querySelectorAll('[data-sort-column]').forEach((button) => button.addEventListener('click', () => {
+        const column = Number(button.dataset.sortColumn);
+        tableSort = { column, asc: tableSort.column === column ? !tableSort.asc : true };
+        renderSearchableTable(editor, records);
+    }));
+}
+window.addEventListener('hashchange', () => {
+    tableSearch = '';
+    tableSort = { column: -1, asc: true };
+});
+
+// Server-side bookings list: search, filters, sorting and pagination through AJAX + JSON.
+const bookingQuery = { search: '', status: '', from: '', to: '', sort: 'date', dir: 'desc', page: 1 };
+let bookingTimer = 0;
+let bookingRequest = 0;
+function renderBookings() {
+    view.innerHTML = `<form id="booking-filters" class="table-toolbar" role="search">
+        <label class="toolbar-search">Search member, email or class<input type="search" name="search" value="${escapeHtml(bookingQuery.search)}" maxlength="100" placeholder="e.g. Yoga or aruzhan"></label>
+        <label>Status<select name="status"><option value="">All</option><option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option></select></label>
+        <label>From<input type="date" name="from" value="${escapeHtml(bookingQuery.from)}"></label>
+        <label>To<input type="date" name="to" value="${escapeHtml(bookingQuery.to)}"></label>
+        <button type="reset" class="button button--outline">Reset</button>
+    </form><p id="bookings-loading" class="loading-indicator" hidden>Loading bookings…</p><div id="bookings-result"></div>`;
+    const form = document.getElementById('booking-filters');
+    form.elements.status.value = bookingQuery.status;
+    const update = (delay) => {
+        clearTimeout(bookingTimer);
+        bookingTimer = setTimeout(() => {
+            const fields = form.elements;
+            if (fields.from.value && fields.to.value && fields.from.value > fields.to.value) {
+                setStatus('The start date must be before the end date.', true);
+                return;
+            }
+            setStatus('');
+            Object.assign(bookingQuery, { search: fields.search.value, status: fields.status.value, from: fields.from.value, to: fields.to.value, page: 1 });
+            loadBookings();
+        }, delay);
+    };
+    form.addEventListener('input', (event) => update(event.target.name === 'search' ? 300 : 0));
+    form.addEventListener('submit', (event) => event.preventDefault());
+    form.addEventListener('reset', () => setTimeout(() => update(0)));
+    loadBookings();
+}
+async function loadBookings() {
+    const id = ++bookingRequest;
+    const loading = document.getElementById('bookings-loading');
+    const result = document.getElementById('bookings-result');
+    if (!loading) return;
+    loading.hidden = false;
+    result.setAttribute('aria-busy', 'true');
+    try {
+        const params = new URLSearchParams(Object.entries(bookingQuery).filter(([, value]) => value !== ''));
+        const data = await request('admin-bookings', null, `&${params}`);
+        if (id === bookingRequest) renderBookingPage(data);
+    } catch (error) {
+        if (id === bookingRequest) result.innerHTML = `<div class="empty-state"><h2>Could not load bookings.</h2><p>${escapeHtml(error.message)}</p></div>`;
+    } finally {
+        if (id === bookingRequest) {
+            loading.hidden = true;
+            result.setAttribute('aria-busy', 'false');
+        }
+    }
+}
+function renderBookingPage(data) {
+    const result = document.getElementById('bookings-result');
+    if (!result) return;
+    if (!data.total) {
+        result.innerHTML = '<div class="empty-state"><span aria-hidden="true">∅</span><h2>No bookings found.</h2><p>Change the search or filters.</p></div>';
+        return;
+    }
+    const columns = [['member', 'Member'], [null, 'Email'], ['class', 'Class'], ['date', 'Date'], ['time', 'Time'], ['status', 'Status'], [null, 'Attendance']];
+    const header = columns.map(([key, label]) => key
+        ? `<th scope="col" aria-sort="${bookingQuery.sort === key ? (bookingQuery.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" class="sort-button" data-booking-sort="${key}">${label}${bookingQuery.sort === key ? (bookingQuery.dir === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>`
+        : `<th scope="col">${label}</th>`).join('');
+    const today = localDate();
+    const rows = data.rows.map((row) => {
+        const action = row.date >= today
+            ? `<button type="button" class="text-button${row.status === 'confirmed' ? ' text-button--danger' : ''}" data-booking-id="${Number(row.id)}" data-booking-status="${row.status === 'confirmed' ? 'cancelled' : 'confirmed'}" data-booking-label="${escapeHtml(`${row.member} · ${row.class_name} · ${row.date} ${row.start_time}`)}">${row.status === 'confirmed' ? 'Cancel' : 'Restore'}</button>`
+            : '—';
+        return `<tr><td>${escapeHtml(row.member)}</td><td>${escapeHtml(row.email)}</td><td>${escapeHtml(row.class_name)}</td><td>${escapeHtml(row.date)}</td><td>${escapeHtml(row.start_time)}</td><td><span class="status-pill status-pill--${escapeHtml(row.status)}">${escapeHtml(row.status)}</span></td><td>${escapeHtml(row.attendance || '—')}</td><td class="table-actions">${action}</td></tr>`;
+    }).join('');
+    const first = (data.page - 1) * data.per_page + 1;
+    result.innerHTML = `<p class="small-note">Showing ${first}–${first + data.rows.length - 1} of ${data.total}</p><div class="table-scroll"><table class="admin-table"><caption class="sr-only">Bookings</caption><thead><tr>${header}<th scope="col">Actions</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        + `<nav class="pagination" aria-label="Bookings pages"><button type="button" class="button button--outline" data-booking-page="${data.page - 1}" ${data.page <= 1 ? 'disabled' : ''}>← Previous</button><span>Page ${data.page} of ${data.pages}</span><button type="button" class="button button--outline" data-booking-page="${data.page + 1}" ${data.page >= data.pages ? 'disabled' : ''}>Next →</button></nav>`;
+}
+view.addEventListener('click', async (event) => {
+    const sort = event.target.closest('[data-booking-sort]');
+    const page = event.target.closest('[data-booking-page]');
+    const change = event.target.closest('[data-booking-id]');
+    if (sort) {
+        const key = sort.dataset.bookingSort;
+        bookingQuery.dir = bookingQuery.sort === key && bookingQuery.dir === 'desc' ? 'asc' : 'desc';
+        bookingQuery.sort = key;
+        bookingQuery.page = 1;
+        loadBookings();
+    }
+    if (page && !page.disabled) {
+        bookingQuery.page = Number(page.dataset.bookingPage);
+        loadBookings();
+    }
+    if (change) {
+        const cancel = change.dataset.bookingStatus === 'cancelled';
+        if (!window.confirm(`${cancel ? 'Cancel' : 'Restore'} this booking?\n${change.dataset.bookingLabel}`)) return;
+        change.disabled = true;
+        try {
+            const result = await request('booking-status', { id: Number(change.dataset.bookingId), status: change.dataset.bookingStatus });
+            setStatus(result.message);
+            await loadBookings();
+            club = await request('admin-data');
+        } catch (error) {
+            setStatus(error.message, true);
+            change.disabled = false;
+        }
+    }
+});
+
+// Reports page: every table is the result of one SQL query in backend/reports.php.
+const reportDefinitions = [
+    ['class_popularity', 'Class popularity', 'Bookings, average attendance and fill rate per class (JOIN + LEFT JOIN + COUNT/AVG).'],
+    ['trainer_workload', 'Trainer workload', 'Weekly sessions, minutes and bookings per trainer. Trainers without classes still appear (LEFT JOIN).'],
+    ['revenue_by_plan', 'Revenue by membership plan', 'Payments in the period grouped by plan (SUM, AVG, MAX, HAVING).'],
+    ['monthly_trend', 'Monthly trend', 'Bookings, members who booked, and revenue per month.'],
+    ['weekday_load', 'Busiest weekdays', 'Bookings grouped by day of the week.'],
+    ['top_members', 'Most active members', 'Members who booked at least as often as the average member (subquery in HAVING).'],
+    ['inactive_members', 'Inactive members', 'Members without a class in the last 30 days (NOT EXISTS).'],
+    ['expiring_memberships', 'Memberships ending soon', 'Active plans that end within 14 days and have no renewal.'],
+    ['busy_sessions', 'Busy sessions this week', 'Upcoming sessions that are at least 50% full, most crowded first.'],
+    ['ratings_by_month', 'Review ratings by month', 'Average published rating and number of low ratings.'],
+    ['attendance_by_class', 'Attendance and no-shows', 'Attendance marked by trainers for past sessions: present, absent, not marked and no-show rate per class.'],
+];
+const reportPeriod = { from: '', to: '' };
+function renderReports() {
+    view.innerHTML = `<form id="report-filters" class="table-toolbar"><label>From<input type="date" name="from" value="${escapeHtml(reportPeriod.from)}"></label><label>To<input type="date" name="to" value="${escapeHtml(reportPeriod.to)}"></label><button type="submit" class="button">Update reports</button></form><p id="reports-loading" class="loading-indicator">Calculating reports…</p><div id="reports-result"></div>`;
+    document.getElementById('report-filters').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const fields = event.currentTarget.elements;
+        if (!fields.from.value || !fields.to.value || fields.from.value > fields.to.value) {
+            setStatus('Choose a start date that is before the end date.', true);
+            return;
+        }
+        reportPeriod.from = fields.from.value;
+        reportPeriod.to = fields.to.value;
+        loadReports();
+    });
+    loadReports();
+}
+function reportLabel(key) {
+    return key.replace(/_pct$/, ' %').replaceAll('_', ' ').replace(/^./, (character) => character.toUpperCase());
+}
+function reportTable(title, rows) {
+    if (!rows.length) return '<p class="empty-state">No data for this period.</p>';
+    const columns = Object.keys(rows[0]);
+    const cell = (row, column) => {
+        const bar = column === 'fill_rate_pct' && row[column] !== null ? `<span class="fill-bar" style="--fill:${Math.min(100, Number(row[column]))}%"></span>` : '';
+        return `<td>${bar}${escapeHtml(row[column] ?? '—')}</td>`;
+    };
+    return `<div class="table-scroll"><table class="admin-table"><caption class="sr-only">${escapeHtml(title)}</caption><thead><tr>${columns.map((column) => `<th scope="col">${escapeHtml(reportLabel(column))}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${columns.map((column) => cell(row, column)).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+async function loadReports() {
+    const loading = document.getElementById('reports-loading');
+    const result = document.getElementById('reports-result');
+    loading.hidden = false;
+    result.setAttribute('aria-busy', 'true');
+    setStatus('');
+    try {
+        const params = new URLSearchParams(Object.entries(reportPeriod).filter(([, value]) => value));
+        const data = await request('admin-reports', null, `&${params}`);
+        if (activeSection !== 'reports') return;
+        reportPeriod.from = data.from;
+        reportPeriod.to = data.to;
+        const fields = document.getElementById('report-filters').elements;
+        fields.from.value = data.from;
+        fields.to.value = data.to;
+        const summary = data.reports.summary[0];
+        const cards = [['Members', summary.members], ['Bookings in period', summary.bookings], ['Revenue in period', `${Number(summary.revenue).toLocaleString('en-US')} ₸`], ['Active memberships', summary.active_memberships]];
+        result.innerHTML = `<div class="stats-grid">${cards.map(([label, value]) => `<div class="stat-card"><span>${label}</span><strong>${escapeHtml(value)}</strong></div>`).join('')}</div>`
+            + reportDefinitions.map(([key, title, description]) => {
+                const rows = data.reports[key] || [];
+                return `<section class="overview-panel report-panel"><div class="panel-heading"><h2>${escapeHtml(title)}</h2><span class="eyebrow">${rows.length} rows</span></div><p class="small-note">${escapeHtml(description)}</p>${reportTable(title, rows)}</section>`;
+            }).join('');
+    } catch (error) {
+        result.innerHTML = '';
+        setStatus(error.message, true);
+    } finally {
+        loading.hidden = true;
+        result.setAttribute('aria-busy', 'false');
+    }
+}
+
+// ========================================
+// Trainer sign-ins (trainer cabinet accounts)
+// ========================================
+const accountDialog = document.createElement('dialog');
+accountDialog.className = 'record-dialog';
+accountDialog.setAttribute('aria-labelledby', 'account-dialog-title');
+accountDialog.innerHTML = `<header><h2 id="account-dialog-title">Create trainer sign-in</h2><button type="button" class="icon-button" data-close-account aria-label="Close dialog">×</button></header>
+    <form id="account-form" class="stacked-form" novalidate>
+        <p id="account-dialog-intro" class="small-note"></p>
+        <label>Email address<input type="email" name="email" maxlength="200" autocomplete="off" required></label>
+        <label>Temporary password<input type="text" name="password" minlength="12" maxlength="72" autocomplete="off" required></label>
+        <p class="small-note">12–72 characters. The trainer can change it in the trainer area.</p>
+        <p id="account-status" class="form-status" role="status" aria-live="polite"></p>
+        <div class="dialog-actions"><button type="button" class="button button--outline" data-close-account>Cancel</button><button type="submit" class="button">Create sign-in ↗</button></div>
+    </form>`;
+document.body.append(accountDialog);
+let accountTrainerId = 0;
+accountDialog.addEventListener('click', (event) => { if (event.target.closest('[data-close-account]')) accountDialog.close(); });
+document.getElementById('account-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const status = document.getElementById('account-status');
+    const data = Object.fromEntries(new FormData(form));
+    status.classList.add('form-status--error');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) { status.textContent = 'Enter a valid email address.'; return; }
+    if (data.password.length < 12) { status.textContent = 'The password needs at least 12 characters.'; return; }
+    status.classList.remove('form-status--error');
+    status.textContent = 'Creating…';
+    form.querySelector('button[type="submit"]').disabled = true;
+    try {
+        const result = await request('trainer-account', { trainer_id: accountTrainerId, email: data.email.trim(), password: data.password });
+        accountDialog.close();
+        await loadData();
+        setStatus(result.message);
+    } catch (error) {
+        status.textContent = error.message;
+        status.classList.add('form-status--error');
+    } finally {
+        form.querySelector('button[type="submit"]').disabled = false;
+    }
+});
+function addTrainerAccountButtons() {
+    if (activeSection !== 'trainers') return;
+    view.querySelectorAll('[data-edit]').forEach((edit) => {
+        const trainer = club.trainers.find((t) => Number(t.id) === Number(edit.dataset.edit));
+        if (!trainer) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'text-button';
+        button.dataset.trainerAccount = trainer.id;
+        button.textContent = trainer.account_email ? 'Remove sign-in' : 'Create sign-in';
+        edit.after(button);
+    });
+}
+view.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-trainer-account]');
+    if (!button) return;
+    const trainer = club.trainers.find((t) => Number(t.id) === Number(button.dataset.trainerAccount));
+    if (trainer.account_email) {
+        if (!window.confirm(`Remove the sign-in ${trainer.account_email}? ${trainer.name} will no longer be able to open the trainer area. Classes and bookings stay unchanged.`)) return;
+        button.disabled = true;
+        try {
+            const result = await request('trainer-account', { trainer_id: Number(trainer.id), remove: true });
+            await loadData();
+            setStatus(result.message);
+        } catch (error) {
+            setStatus(error.message, true);
+            button.disabled = false;
+        }
+        return;
+    }
+    accountTrainerId = Number(trainer.id);
+    document.getElementById('account-form').reset();
+    document.getElementById('account-status').textContent = '';
+    document.getElementById('account-dialog-intro').textContent = `${trainer.name} will sign in at /trainer/login.php to see their sessions and mark attendance.`;
+    accountDialog.showModal();
+});

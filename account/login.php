@@ -7,7 +7,7 @@ header('X-Frame-Options: DENY');
 try {
     $user = current_user();
     if ($user) {
-        header('Location: ' . ($user['role'] === 'admin' ? '../admin/index.php' : '../index.html'));
+        header('Location: ' . (['admin' => '../admin/index.php', 'trainer' => '../trainer/index.php'][$user['role']] ?? '../index.html'));
         exit;
     }
 } catch (Throwable $error) { error_log($error->getMessage()); }
@@ -20,7 +20,13 @@ $register = ($_GET['mode'] ?? '') === 'register';
 <body class="member-auth">
 <a class="auth-back" href="../index.html">← Back to the club</a>
 <main class="auth-layout">
-    <section class="auth-story"><a class="logo" href="../index.html"><span class="logo-mark" aria-hidden="true">ƒ</span> FORM<span class="logo-caption">FITNESS CLUB</span></a><p class="eyebrow">A LITTLE STRONGER. EVERY DAY.</p><h1>Your space.<br>Your <em>rhythm.</em></h1><p>Make time for movement. Book your next class, find your routine, and keep coming back to yourself.</p><span class="auth-stamp">FORM / MEMBER ACCESS</span></section>
+    <section class="auth-story">
+        <a class="logo" href="../index.html">
+            <span class="logo-mark" aria-hidden="true">ƒ
+            </span> 
+            FORM
+            <span class="logo-caption">
+                FITNESS CLUB</span></a><p class="eyebrow">A LITTLE STRONGER. EVERY DAY.</p><h1>Your space.<br>Your <em>rhythm.</em></h1><p>Make time for movement. Book your next class, find your routine, and keep coming back to yourself.</p><span class="auth-stamp">FORM / MEMBER ACCESS</span></section>
     <section class="auth-card" aria-labelledby="auth-title"><p class="eyebrow">YOUR ROUTINE STARTS HERE</p><h2 id="auth-title"><?= $register ? 'Start with you.' : 'Welcome back.' ?></h2><p><?= $register ? 'Create your member account.' : 'Sign in to your space at FORM.' ?></p>
     <form id="auth-form" class="stacked-form" data-action="<?= $register ? 'member-register' : 'member-login' ?>">
         <?php if ($register): ?>

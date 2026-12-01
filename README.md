@@ -1,83 +1,153 @@
 # FORM Fitness Club
 
-A joint Web Development project for Fitness Club Management.
+A joint Web Development project for Fitness Club Management: public website, online booking,
+member accounts, a trainer area and a club administration with statistical reports.
 
-## Requirements
+| Role | Sign-in | Can do |
+|------|---------|--------|
+| Visitor | none | browse the site, schedule with live free places, prices and coaches, send a message. *Book* asks to sign in |
+| Member | self-registration at `/account/login.php` | manage own bookings, profile, reviews, see membership |
+| Trainer | account created by an admin, `/trainer/login.php` | see own sessions and who booked, mark attendance, edit own profile |
+| Administrator | `/admin/login.php` | manage the whole club, trainer sign-ins, reports |
 
-- PHP 8.1+ with `pdo_pgsql` enabled.
-- PostgreSQL 14+.
-- Node.js and PHP CGI for integration tests.
+**Stack:** HTML, CSS, vanilla JavaScript (Fetch API + JSON), PHP 8.1+, PostgreSQL 14+.
 
-The website uses PostgreSQL exclusively. SQLite is used only by the optional one-time import utility.
+## Quick start for team members
 
-## Create a new local database
+1. **Install PostgreSQL 14+** (https://www.postgresql.org/download/windows/). pgAdmin is optional —
+   you can untick it in the installer. Remember the password you set for the `postgres` user.
+2. **Install PHP 8.1+** and enable PostgreSQL support. In the PHP folder copy `php.ini-development`
+   to `php.ini`, then uncomment (remove the `;`):
+   ```ini
+   extension_dir = "ext"
+   extension=pdo_pgsql
+   extension=pgsql
+   ```
+   Check with `php -m` — the list must contain `pdo_pgsql`.
+3. **Create the database** (from the project folder). The script asks for the `postgres` password,
+   creates the `form_club` database, a dedicated application user and an ignored `config.local.php`:
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-postgres.ps1
+   ```
+   If `php` is not in PATH, pass it explicitly: `-Php 'C:\php\php.exe'`.
+4. **Load demo data** (members, bookings, payments, reviews, news):
+   ```powershell
+   php scripts/seed-demo.php
+   ```
+5. **Run the site:**
+   ```powershell
+   php -S 127.0.0.1:8000 router.php
+   ```
+   Open http://127.0.0.1:8000.
 
-Stop the PHP web server with Ctrl+C. From the project directory, run:
+### Test accounts (created by `scripts/seed-demo.php`, local demo only)
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-postgres.ps1
-```
+| Role | Email | Password | Sign in at |
+|------|-------|----------|-----------|
+| Administrator | `admin@form.test` | `DemoAdmin2026!` | `/admin/login.php` |
+| Member | `member@form.test` | `DemoMember2026!` | `/account/login.php` |
+| Trainer (Sophia Williams) | `trainer@form.test` | `DemoTrainer2026!` | `/trainer/login.php` |
+| Other trainers | `olivia.brown@form.test`, `emma.thompson@form.test`, `alex.morgan@form.test`, `aliya.nurmagambetova@form.test` | `DemoTrainer2026!` | `/trainer/login.php` |
+| Other members | `daniyar.seitkali@form.test`, `madina.omarova@form.test`, … | `DemoMember2026!` | `/account/login.php` |
 
-Enter your PostgreSQL `postgres` password at the hidden prompt. The script creates `form_club`, a dedicated application role, and an ignored `config.local.php` containing its generated credentials. It copies and imports an existing `var/club.sqlite`, preserving account password hashes and record IDs. The original database is retained. Keep the server stopped until setup finishes.
-
-The default PHP path is `D:\php\php.exe`. Optional parameters: `-Php`, `-Database`, `-Server`, `-Port`, and `-AdminUser`. Existing databases and local configuration are never overwritten. Do not commit `config.local.php` or database backups.
-
-If import fails after database creation, resolve the reported error and rerun `scripts/migrate-sqlite.php` with the printed backup path. Do not initialize sample data before retrying the import.
+Change or remove these accounts before using a public deployment.
 
 ## Use an existing PostgreSQL database
 
-Copy `config.example.php` to `config.local.php` and enter your connection settings. Initialize a new empty database:
+Copy `config.example.php` to `config.local.php` and enter your connection settings. Initialise the
+empty database (`--empty` skips the default club content):
 
 ```powershell
-& 'D:\php\php.exe' scripts/init-db.php
+php scripts/init-db.php
 ```
 
-Alternatively, import an old database into an empty target before initialization:
+Connection settings can also come from `CLUB_DB_HOST`, `CLUB_DB_PORT`, `CLUB_DB_NAME`, `CLUB_DB_USER`,
+`CLUB_DB_PASSWORD` and `CLUB_DB_SSLMODE` (useful on hosting). `CLUB_DB_SCHEMA` defaults to `public`.
+
+`init-db.php` and `seed-demo.php` are safe to re-run: `schema.sql` only uses `CREATE … IF NOT EXISTS`,
+so an existing midterm database gets the new `payments` table and indexes without losing data.
+
+Create an additional administrator:
 
 ```powershell
-& 'D:\php\php.exe' scripts/migrate-sqlite.php 'path\to\backup.sqlite'
+php scripts/create-admin.php admin@example.com "Club administrator"
 ```
 
-The importer requires `pdo_sqlite`. It refuses to replace existing target records. Initialization creates the tables and default club content without creating member accounts.
+## Features
 
-Connection settings can be overridden with `CLUB_DB_HOST`, `CLUB_DB_PORT`, `CLUB_DB_NAME`, `CLUB_DB_USER`, `CLUB_DB_PASSWORD`, and `CLUB_DB_SSLMODE`. `CLUB_DB_SCHEMA` defaults to `public` and is used to isolate integration tests.
+### Public website (`index.html`)
+Home, Sport zones, Coaches, Memberships & Pricing, Schedule, Group exercises, Online booking,
+News, Reviews, FAQ and Contacts — one navigation, header and footer, responsive layout.
+Schedule filtering by day and class, coach and class filters, live availability. Booking is for members:
+a visitor who picks a class is asked to sign in or register, the choice is kept, and after sign-in the
+*Online booking* page confirms it in one click.
 
-## Run locally
+### Member account (`/account`)
+Registration, sign in/out, profile and password changes, schedule for the next 28 days, booking and
+cancelling classes, upcoming / past bookings, current membership.
+
+- **One class at a time:** a member cannot hold two confirmed bookings
+  whose times overlap. Back-to-back classes are allowed. The schedule marks clashing sessions as
+  *Time conflict*; the server enforces the rule inside the booking transaction.
+- Capacity is checked inside a transaction with a PostgreSQL row lock, so a class cannot be overbooked.
+
+### Trainer area (`/trainer`)
+Trainers do not register themselves: an administrator opens *Trainers*, clicks **Create sign-in** and
+gives the trainer an email and a temporary password (the trainer changes it in *My profile*).
+
+- **My schedule:** the trainer's sessions for a week (previous/next week, up to 28 days back and ahead)
+  with bookings and how many attendees are already marked.
+- **Who is coming / Attendance:** list of members booked for a session. After the session
+  starts the trainer marks each person *Present* or *Absent* (clicking again clears the mark).
+- **My profile:** specialization, experience and education shown on the website; password change.
+- Every request is checked on the server: a trainer only sees and changes bookings of their own classes,
+  cannot mark a session before it starts or older than 28 days, and cannot use member or admin APIs.
+
+### Administration (`/admin`, admins only)
+CRUD for trainers, classes, schedule, memberships, news, FAQ; moderation of reviews and the inbox;
+user management; membership assignment with payment; club information.
+
+- Tables have live search and sorting by column (no page reload).
+- **Bookings:** server-side search, status/type/date filters, sorting and pagination (JSON API);
+  admins can cancel or restore any reservation (capacity and time conflicts are re-checked).
+- **Schedule rules:** a room or a trainer cannot have two overlapping sessions on the same weekday.
+- **Trainers:** a *Sign-in* column shows which trainers can use the trainer area; *Create sign-in* /
+  *Remove sign-in* manage it. Deleting a trainer also deletes their sign-in.
+- **Reports:** 11 statistical reports for a chosen period, including attendance and no-show rate per class.
+
+## End-term requirements map
+
+| Requirement | Where |
+|-------------|-------|
+| 8–10 pages / sections, navigation, responsive design | `index.html` (11 sections), `account/` (4), `trainer/` (2), `admin/` (13 + memberships page), `style.css` |
+| Search, filter, sort, pagination | Schedule filters (`script.js`), admin table search/sort and bookings browser (`admin/script.js`, `backend/reports.php`) |
+| User and admin interfaces with different permissions | Three account roles (member, trainer, admin) plus visitors without an account — `member_required()`, `trainer_required()`, `is_admin()` in `api.php`, `backend/*-api.php`, `account/`, `trainer/`, `admin/` |
+| Registration, login, logout, profile | `backend/member-api.php`, `account/` |
+| Server-side validation and error handling | `text_field`, `number_field`, `date_field` in `api.php`; PDO errors → 409/503 JSON |
+| CRUD for main entities | `api.php` `save`/`delete` (trainers, classes, schedule, memberships, news, FAQ), bookings, users, memberships |
+| ≥ 8 related tables, PK/FK/constraints | `backend/schema.sql` — 14 tables: users, trainers, classes, schedule, bookings, memberships, user_memberships, payments, reviews, news, faqs, messages, settings, rate_limits |
+| ≥ 8 non-trivial queries, ≥ 3 multi-table with aggregates | `backend/reports.php` (12 queries: JOIN, LEFT JOIN, subqueries, NOT EXISTS, COUNT/AVG/SUM/MAX, GROUP BY/HAVING, date functions), shown on *Admin → Reports* |
+| Transactions | Booking (`backend/member-api.php`), membership + payment (`admin/member-plans.php`), user deletion, admin booking status |
+| ≥ 3 JavaScript features, DOM, events, client validation | Schedule & booking, account page, admin editors, live table search/sort, sign-in/registration and profile form validation, confirmation dialogs |
+| ≥ 2 AJAX operations, JSON endpoints, loading/empty/error states | `api.php?action=public-schedule`, `member-schedule`, `admin-bookings`, `admin-reports`, … |
+| Security | Prepared statements, `password_hash`, CSRF tokens, escaping (`escape()` / `escapeHtml`), rate limiting, session regeneration, ownership checks, whitelisted table/sort names |
+| Testing (≥ 10 cases) | `TESTING.md` (29 cases), `tests/member-integration.cjs` |
+
+## Run the automated tests
+
+Requires Node.js 18+ and PHP CGI (`php-cgi.exe`, included in the Windows PHP zip).
+Tests create an isolated `form_test_*` schema in the configured database and drop it at the end.
 
 ```powershell
-& 'D:\php\php.exe' -S 127.0.0.1:8000 router.php
-```
-
-Open http://127.0.0.1:8000. Restart PHP after changing `php.ini`.
-
-## Member accounts
-
-- Choose **Sign in**, then **Create an account**. Registration creates a member role only.
-- The account page provides a schedule, upcoming/past bookings, profile editing and password changes.
-- Passwords require 12-72 bytes. Profile changes require the current password. Changing a password invalidates other member sessions.
-- Members can book up to 28 days ahead and cancel before the start time in the configured club timezone. Cancelled reservations can be booked again.
-- Public guest bookings allow reservations up to 30 days ahead. Guest and member reservations share capacity; PostgreSQL row locks serialize competing reservations.
-- Membership information is displayed separately. Registered members can book regardless of membership status; no online payments are processed.
-- Admins manage trainers, classes and schedules. Initialization seeds a demo timetable only when none exists; it does not create demo members or bookings.
-- **Assign member memberships** lets admins select a member, plan and start date. Overlapping active assignments are rejected.
-- Reviews require administrator approval.
-
-Create an administrator:
-
-```powershell
-& 'D:\php\php.exe' scripts/create-admin.php admin@example.com 'Club administrator'
-```
-
-The script prompts for a password. Sign in at `/admin/login.php`.
-
-## Verify member flows
-
-Configure PostgreSQL first. Tests create an isolated `form_test_*` schema in the configured database and drop it on exit. The database role needs permission to create schemas; the role created by setup owns the database and has this permission. Tests do not use the public schema's records.
-
-```powershell
-$env:PHP_BINARY = 'D:\php\php.exe'
-$env:PHP_CGI_BINARY = 'D:\php\php-cgi.exe'
+$env:PHP_BINARY = 'php'
+$env:PHP_CGI_BINARY = 'php-cgi'
 node tests/member-integration.cjs
 ```
 
-Checks cover authentication, access control, CSRF, date and shared capacity validation, booking ownership, cancellation/rebooking, profile changes, password/session invalidation, reviews, membership assignments and sign out. Temporary files go into `tests/.runtime`; set `MEMBER_TEST_DIR` to choose another location.
+## Deployment notes
+
+Any PHP host with `pdo_pgsql` works (Apache uses `.htaccess`, which blocks `backend/`, `scripts/`,
+`tests/`, `config*.php` and `.sql` files). For the database you can use a hosted PostgreSQL
+(e.g. Neon, Supabase, Render). Set the `CLUB_DB_*` environment variables (with `CLUB_DB_SSLMODE=require`),
+run `php scripts/init-db.php` and `php scripts/seed-demo.php` once, and create a real administrator.
+Never commit `config.local.php`.

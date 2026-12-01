@@ -1,5 +1,5 @@
 param(
-    [string]$Php = 'D:\php\php.exe',
+    [string]$Php = 'php',
     [string]$Database = 'form_club',
     [string]$Server = '127.0.0.1',
     [int]$Port = 5432,

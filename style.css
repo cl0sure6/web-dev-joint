@@ -1455,6 +1455,15 @@ input::placeholder, textarea::placeholder { color: #75776e; }
     color: var(--ink);
 }
 
+/* A class the signed-in member already booked: clearly marked, not faded out. */
+.schedule-book-btn--booked:disabled,
+.schedule-book-btn--booked:disabled:hover {
+    opacity: 1;
+    background: var(--green);
+    border-color: var(--green);
+    color: var(--ink);
+}
+
 
 /* ========================================
    EMPTY STATE
@@ -1652,3 +1661,8 @@ input::placeholder, textarea::placeholder { color: #75776e; }
     .zone-copy { padding: 22px; }
     .zones-cta { flex-direction: column; align-items: flex-start; padding: 26px; }
 }
+
+/* Member-only booking prompt */
+.booking-auth {display:flex;flex-direction:column;gap:14px;margin-top:10px;padding-top:20px;border-top:1px solid var(--line)}
+.booking-auth p {color:var(--muted);line-height:1.6}
+.booking-auth .button {align-self:flex-start;margin-top:0}

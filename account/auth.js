@@ -25,7 +25,10 @@ authForm.addEventListener('submit', async (event) => {
                 ? 'Your account has been created. Welcome to FORM!'
                 : 'You have signed in successfully.');
         } catch { /* Navigation also works when browser storage is unavailable. */ }
-        window.location.href = '../index.html';
+        // A visitor who picked a class before signing in goes straight back to confirm it.
+        let pending = null;
+        try { pending = sessionStorage.getItem('bookingSelection'); } catch { /* storage may be blocked */ }
+        window.location.href = pending ? '../index.html#online-booking' : '../index.html';
     } catch (error) {
         status.textContent = error instanceof TypeError || error instanceof SyntaxError ? 'We could not reach the club. Please try again shortly.' : error.message;
         status.classList.add('form-status--error');

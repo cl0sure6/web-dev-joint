@@ -1,0 +1,27 @@
+/* Trainer area — builds on account/style.css */
+.week-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 28px 0 10px; }
+.week-toolbar label { display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: var(--muted); }
+.week-toolbar .button { padding: 12px 16px; }
+.list-heading--today { color: var(--accent); }
+.badge--todo { background: #f5e0d6; color: #a62416; }
+.loading-note { font-size: 12px; color: var(--muted); margin: 14px 0; }
+.loading-note::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -2px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: trainer-spin 0.8s linear infinite; }
+@keyframes trainer-spin { to { transform: rotate(360deg); } }
+.session-dialog { width: min(640px, calc(100vw - 32px)); }
+.session-dialog__header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.session-dialog__header h2 { margin: 6px 0; }
+.session-summary { font-size: 13px; margin: 14px 0 4px; }
+.attendee-list { list-style: none; padding: 0; margin: 12px 0 0; }
+.attendee { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.attendee > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.attendee p { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.attendance-toggle { display: flex; gap: 6px; flex-shrink: 0; }
+.chip { border: 1px solid var(--line); background: var(--white); color: var(--ink); padding: 8px 12px; font-size: 12px; border-radius: 20px; cursor: pointer; }
+.chip:hover:not(:disabled), .chip:focus-visible { border-color: var(--ink); }
+.chip:disabled { opacity: 0.5; cursor: not-allowed; }
+.chip--present { background: #2f6b3a; border-color: #2f6b3a; color: #fff; }
+.chip--absent { background: #a62416; border-color: #a62416; color: #fff; }
+@media (max-width: 760px) {
+    .attendee { flex-direction: column; align-items: flex-start; }
+    .week-toolbar > * { flex: 1 1 45%; }
+}

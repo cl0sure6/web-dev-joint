@@ -88,7 +88,7 @@
                 <div><p class="eyebrow">04 / BEFORE YOU START</p><h2 id="faq-heading">A few good<br>questions.</h2><p>Still wondering about something?<br><a href="#contacts" class="text-link">We're here to help ↗</a></p></div>
                 <div id="faq-list" class="faq-list">
                     <details><summary>How do I buy a membership?</summary><p>Explore Memberships & Pricing, then send us an enquiry with your preferred plan. Our team will help you choose and arrange your first visit.</p></details>
-                    <details><summary>Can I cancel a class?</summary><p>For member bookings, open My bookings in your account and cancel before the class starts. For guest reservations, contact the club team with your booking reference.</p></details>
+                    <details><summary>Can I cancel a class?</summary><p>Yes. Open My bookings in your member account and cancel before the class starts. Your spot will become available to another member.</p></details>
                     <details><summary>Is there a student discount?</summary><p>Yes. The Student plan offers daytime access with a valid student ID. See Memberships & Pricing for the current price.</p></details>
                     <details><summary>Can I use the pool?</summary><p>Pool access depends on your membership and the swimming schedule. Ask the club to confirm what is included before you buy.</p></details>
                     <details><summary>What should I bring to my first session?</summary><p>Comfortable sportswear, clean indoor trainers, a water bottle, and a towel. Bring swimwear and a swimming cap if you plan to use the pool.</p></details>
@@ -1384,8 +1384,7 @@
         <section id="online-booking" class="page-section section-shell booking-page">
           <p class="eyebrow">YOUR NEXT SESSION STARTS HERE</p>
           <h2>Online Booking<span class="schedule-accent">.</span></h2>
-          <p class="booking-intro">Choose a group class in Schedule, then confirm your place here. No account required.</p>
-           <p class="small-note">Already a member? <a href="account/index.php#schedule">Book through My account</a> to manage your reservations and cancellations there.</p>
+          <p class="booking-intro">Choose a group class in Schedule, then confirm your place here. Booking is for members: a free account lets you see, change and cancel your reservations at any time.</p>
           <div class="booking-layout">
             <div class="booking-summary">
               <p class="eyebrow">01 / YOUR SESSION</p>
@@ -1398,15 +1397,17 @@
               </dl>
               <a href="#working-hours" class="text-link">← Change session</a>
             </div>
-            <form id="booking-form" class="booking-form stacked-form">
-              <p class="eyebrow">02 / YOUR DETAILS</p>
+            <form id="booking-form" class="booking-form stacked-form" novalidate>
+              <p class="eyebrow">02 / CONFIRM</p>
               <h3>Save your spot.</h3>
               <label>Session date<input name="date" id="booking-date" type="date" required></label>
-              <label>Full name<input name="name" autocomplete="name" maxlength="100" required placeholder="Your full name"></label>
-              <label>Email<input name="email" type="email" autocomplete="email" maxlength="200" required placeholder="you@example.com"></label>
-              <label>Phone number<input name="phone" type="tel" autocomplete="tel" maxlength="30" required placeholder="+7 700 000 00 00"></label>
-              <p class="small-note">Your details are shared with the club to manage this reservation. This booking does not include payment.</p>
-              <button id="booking-submit" type="submit" class="button">Confirm Booking ↗</button>
+              <p id="booking-member" class="small-note" hidden></p>
+              <button id="booking-submit" type="submit" class="button" hidden>Confirm Booking ↗</button>
+              <div id="booking-auth" class="booking-auth" hidden>
+                <p>Sign in to book this class. Your choice is saved and waits for you after sign-in.</p>
+                <a class="button" href="account/login.php">Sign in to book ↗</a>
+                <a class="text-link" href="account/login.php?mode=register">New here? Create a free account →</a>
+              </div>
               <p id="booking-status" class="form-status" role="status" aria-live="polite"></p>
             </form>
           </div>
@@ -1414,7 +1415,7 @@
 
         <!-- Contacts are part of the homepage. -->
     </main>
-    <footer class="site-footer"><a href="#home" class="logo"><span class="logo-mark" aria-hidden="true">ƒ</span> FORM</a><span>A little stronger. Every day.</span><div><a href="#contacts">Get in touch ↗</a><a href="admin/login.php">Staff access</a></div><span class="footer-copy">© <span id="copyright-year">2026</span> FORM Fitness Club</span></footer>
+    <footer class="site-footer"><a href="#home" class="logo"><span class="logo-mark" aria-hidden="true">ƒ</span> FORM</a><span>A little stronger. Every day.</span><div><a href="#contacts">Get in touch ↗</a><a href="trainer/login.php">Trainers</a><a href="admin/login.php">Staff access</a></div><span class="footer-copy">© <span id="copyright-year">2026</span> FORM Fitness Club</span></footer>
     <noscript><p class="noscript-note">All sections are shown below. Enable JavaScript to use online enquiries and see the latest club updates.</p></noscript>
 </body>
 </html>

@@ -71,6 +71,7 @@ try {
         respond(['user' => current_user(), 'csrf' => $_SESSION['csrf']]);
     }
     require __DIR__ . '/backend/member-api.php';
+    require __DIR__ . '/backend/trainer-api.php';
     if ($method === 'GET' && $action === 'content') {
         $settings = [];
         foreach ($connection->query("SELECT key, value FROM settings WHERE key != 'initialized'") as $setting) {
@@ -83,10 +84,10 @@ try {
         foreach ($faqs as &$faq) {
             if ($faq['question'] === 'Can I cancel a class?' && in_array($faq['answer'], [
                 'Cancellation options will be available in your member account once online booking opens. Until then, contact the club to change your plans.',
-                'Yes. Open My bookings in your member account and cancel before the class starts. Your spot will become available to another member.',
+                'For member bookings, open My bookings in your account and cancel before the class starts. For guest reservations, contact the club team with your booking reference.',
                 'To cancel a confirmed reservation, contact the club team and provide your booking reference.',
             ], true)) {
-                $faq['answer'] = 'For member bookings, open My bookings in your account and cancel before the class starts. For guest reservations, contact the club team with your booking reference.';
+                $faq['answer'] = 'Yes. Open My bookings in your member account and cancel before the class starts. Your spot will become available to another member.';
             }
         }
         unset($faq);
@@ -108,11 +109,10 @@ try {
         $query = $connection->prepare("SELECT s.id, s.start_time, s.room, c.name AS class_name,
                c.capacity, c.duration, COALESCE(t.name, 'To be announced') AS coach,
                c.id AS class_id,
-               (SELECT COUNT(*) FROM bookings b WHERE b.schedule_id=s.id AND b.date=? AND b.status='confirmed') +
-               (SELECT COUNT(*) FROM guest_bookings g WHERE g.schedule_id=s.id AND g.date=? AND g.status='confirmed') AS reserved
+               (SELECT COUNT(*) FROM bookings b WHERE b.schedule_id=s.id AND b.date=? AND b.status='confirmed') AS reserved
                FROM schedule s JOIN classes c ON c.id=s.class_id
                LEFT JOIN trainers t ON t.id=c.trainer_id WHERE s.weekday=? ORDER BY s.start_time, s.id");
-        $query->execute([$date,$date,(int)$requested->format('N')]);
+        $query->execute([$date,(int)$requested->format('N')]);
         $rows = $query->fetchAll();
         foreach ($rows as &$row) {
             $row['available'] = max(0, (int)$row['capacity'] - (int)$row['reserved']);
@@ -129,15 +129,47 @@ try {
             $data[$table] = $connection->query("SELECT * FROM $table ORDER BY id DESC")->fetchAll();
         }
         $data['users'] = $connection->query('SELECT id, name, email, role, created_at FROM users ORDER BY id DESC')->fetchAll();
+        // Show which trainers can sign in to the trainer cabinet.
+        $data['trainers'] = $connection->query('SELECT t.*, u.email AS account_email FROM trainers t LEFT JOIN users u ON u.id = t.user_id ORDER BY t.id DESC')->fetchAll();
         $data['reviews'] = $connection->query('SELECT reviews.*, users.name FROM reviews JOIN users ON users.id = reviews.user_id ORDER BY reviews.id DESC')->fetchAll();
         $data['bookings'] = $connection->query('SELECT bookings.*, users.name AS member, classes.name AS class_name, schedule.start_time FROM bookings JOIN users ON users.id = bookings.user_id JOIN schedule ON schedule.id = bookings.schedule_id JOIN classes ON classes.id = schedule.class_id ORDER BY bookings.date DESC, schedule.start_time')->fetchAll();
-        $guest = $connection->query("SELECT g.id, g.date, g.status, g.name AS member, g.email, g.phone, c.name AS class_name, s.start_time FROM guest_bookings g JOIN schedule s ON s.id=g.schedule_id JOIN classes c ON c.id=s.class_id ORDER BY g.date DESC, s.start_time")->fetchAll();
-        $data['bookings'] = array_merge($data['bookings'], $guest);
         $data['settings'] = [];
         foreach ($connection->query("SELECT key, value FROM settings WHERE key != 'initialized'") as $setting) {
             $data['settings'][$setting['key']] = $setting['value'];
         }
         respond($data);
+    }
+    if ($method === 'GET' && in_array($action, ['admin-reports', 'admin-bookings'], true)) {
+        if (!is_admin()) {
+            respond(['error' => 'Please sign in as an administrator.'], 401);
+        }
+        require_once __DIR__ . '/backend/reports.php';
+        $from = ($_GET['from'] ?? '') === '' ? '' : date_field($_GET, 'from');
+        $to = ($_GET['to'] ?? '') === '' ? '' : date_field($_GET, 'to');
+        if ($from !== '' && $to !== '' && $from > $to) {
+            respond(['error' => 'The start date must be before the end date.'], 422);
+        }
+        if ($action === 'admin-reports') {
+            $from = $from ?: date('Y-m-d', strtotime('-90 days'));
+            $to = $to ?: date('Y-m-d', strtotime('+30 days'));
+            if ((new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days > 3660) {
+                respond(['error' => 'Choose a period of at most 10 years.'], 422);
+            }
+            respond(['from' => $from, 'to' => $to, 'reports' => admin_reports($connection, $from, $to)]);
+        }
+        $search = is_string($_GET['search'] ?? null) ? trim($_GET['search']) : '';
+        if (strlen($search) > 100) {
+            respond(['error' => 'Use a shorter search.'], 422);
+        }
+        respond(admin_booking_page($connection, [
+            'search' => $search,
+            'status' => (string) ($_GET['status'] ?? ''),
+            'from' => $from,
+            'to' => $to,
+            'sort' => (string) ($_GET['sort'] ?? 'date'),
+            'dir' => (string) ($_GET['dir'] ?? 'desc'),
+            'page' => max(1, (int) ($_GET['page'] ?? 1)),
+        ]));
     }
     if ($method !== 'POST') {
         respond(['error' => 'Unknown endpoint or method.'], 404);
@@ -153,51 +185,7 @@ try {
         respond(['error' => 'Your form expired. Refresh the page and try again.'], 403);
     }
     member_action($action, $input, $connection);
-    if ($action === 'guest-book') {
-        $name = text_field($input, 'name', 100);
-        $email = strtolower(text_field($input, 'email', 200));
-        $phone = text_field($input, 'phone', 30);
-        $date = date_field($input, 'date');
-        $scheduleId = number_field($input, 'schedule_id', 1, PHP_INT_MAX);
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || !preg_match('/^\+?[0-9 ()-]{6,30}$/', $phone)) {
-            respond(['error'=>'Enter a valid email and phone number.'],422);
-        }
-        $sessionDate = new DateTimeImmutable($date);
-        $now = new DateTimeImmutable('now');
-        $today = new DateTimeImmutable('today');
-        if ($sessionDate < $today || $sessionDate > $today->modify('+30 days')) {
-            respond(['error'=>'Choose a date in the next 30 days.'],422);
-        }
-        if (!throttle('guest-book', 12, 600)) respond(['error'=>'Too many attempts. Try again later.'],429);
-        $connection->beginTransaction();
-        try {
-            $q=$connection->prepare('SELECT s.weekday, s.start_time, c.capacity FROM schedule s JOIN classes c ON c.id=s.class_id WHERE s.id=? FOR UPDATE OF s');
-            $q->execute([$scheduleId]);
-            $session=$q->fetch();
-            if (!$session || (int)$session['weekday'] !== (int)$sessionDate->format('N')) {
-                $connection->exec('ROLLBACK'); respond(['error'=>'This class is not scheduled on the selected date.'],422);
-            }
-            if (new DateTimeImmutable($date.' '.$session['start_time']) <= $now) {
-                $connection->exec('ROLLBACK'); respond(['error'=>'Choose a future class.'],422);
-            }
-            $q=$connection->prepare("SELECT
-              (SELECT COUNT(*) FROM bookings WHERE schedule_id=? AND date=? AND status='confirmed') +
-              (SELECT COUNT(*) FROM guest_bookings WHERE schedule_id=? AND date=? AND status='confirmed')");
-            $q->execute([$scheduleId,$date,$scheduleId,$date]);
-            if ((int)$q->fetchColumn() >= (int)$session['capacity']) {
-                $connection->exec('ROLLBACK'); respond(['error'=>'Sorry, this class is fully booked.'],409);
-            }
-            $q=$connection->prepare('INSERT INTO guest_bookings(schedule_id,date,name,email,phone) VALUES(?,?,?,?,?) RETURNING id');
-            $q->execute([$scheduleId,$date,$name,$email,$phone]);
-            $bookingId=(int)$q->fetchColumn();
-            $connection->exec('COMMIT');
-            respond(['message'=>'Booking confirmed!','booking_id'=>$bookingId]);
-        } catch (Throwable $e) {
-            $connection->exec('ROLLBACK');
-            if ($e instanceof PDOException && $e->getCode() === '23505') respond(['error'=>'This email is already booked for the selected class and date.'],409);
-            throw $e;
-        }
-    }
+    trainer_action($action, $input, $connection);
     if ($action === 'contact') {
         $name = text_field($input, 'name', 100);
         $email = text_field($input, 'email', 200);
@@ -226,6 +214,116 @@ try {
     }
     if (!is_admin()) {
         respond(['error' => 'Please sign in as an administrator.'], 401);
+    }
+    // Create a sign-in for a trainer card (role 'trainer'), or remove it again.
+    if ($action === 'trainer-account') {
+        $trainerId = number_field($input, 'trainer_id', 1, PHP_INT_MAX);
+        $connection->beginTransaction();
+        $query = $connection->prepare('SELECT id, name, user_id FROM trainers WHERE id = ? FOR UPDATE');
+        $query->execute([$trainerId]);
+        $trainer = $query->fetch();
+        if (!$trainer) {
+            $connection->rollBack();
+            respond(['error' => 'This trainer no longer exists. Refresh the list.'], 404);
+        }
+        if (($input['remove'] ?? false) === true) {
+            if ($trainer['user_id']) {
+                $connection->prepare('UPDATE trainers SET user_id = NULL WHERE id = ?')->execute([$trainerId]);
+                $connection->prepare("DELETE FROM users WHERE id = ? AND role = 'trainer'")->execute([$trainer['user_id']]);
+            }
+            $connection->commit();
+            respond(['message' => 'Trainer sign-in removed.']);
+        }
+        if ($trainer['user_id']) {
+            $connection->rollBack();
+            respond(['error' => 'This trainer already has a sign-in. Remove it first to create a new one.'], 409);
+        }
+        $email = member_email($input);
+        $password = member_password($input);
+        $query = $connection->prepare("INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,'trainer') RETURNING id");
+        try {
+            $query->execute([$trainer['name'], $email, password_hash($password, PASSWORD_DEFAULT)]);
+        } catch (PDOException $error) {
+            $connection->rollBack();
+            if ($error->getCode() === '23505') respond(['error' => 'This email is already used by another account.'], 409);
+            throw $error;
+        }
+        $connection->prepare('UPDATE trainers SET user_id = ? WHERE id = ?')->execute([(int) $query->fetchColumn(), $trainerId]);
+        $connection->commit();
+        respond(['message' => 'Trainer sign-in created. Share the email and password with ' . $trainer['name'] . '.']);
+    }
+    // Deleting a trainer card also deletes its trainer sign-in.
+    if ($action === 'delete' && ($input['table'] ?? '') === 'trainers') {
+        $id = number_field($input, 'id', 1, PHP_INT_MAX);
+        $connection->beginTransaction();
+        $query = $connection->prepare('DELETE FROM trainers WHERE id = ? RETURNING user_id');
+        $query->execute([$id]);
+        $row = $query->fetch();
+        if (!$row) {
+            $connection->rollBack();
+            respond(['error' => 'This record no longer exists. Refresh and try again.'], 404);
+        }
+        if ($row['user_id']) {
+            $connection->prepare("DELETE FROM users WHERE id = ? AND role = 'trainer'")->execute([$row['user_id']]);
+        }
+        $connection->commit();
+        respond(['message' => 'Trainer deleted. Their classes are now unassigned.']);
+    }
+    // Delete accounts and their dependent records atomically; admins are protected.
+    if ($action === 'delete' && ($input['table'] ?? '') === 'users') {
+        $id = number_field($input, 'id', 1, PHP_INT_MAX);
+        $connection->beginTransaction();
+        $query = $connection->prepare('SELECT role FROM users WHERE id = ? FOR UPDATE');
+        $query->execute([$id]);
+        $target = $query->fetch();
+        if (!$target) {
+            $connection->rollBack();
+            respond(['error' => 'This user no longer exists. Refresh the list.'], 404);
+        }
+        if ($target['role'] === 'admin') {
+            $connection->rollBack();
+            respond(['error' => 'Administrator accounts cannot be deleted.'], 403);
+        }
+        foreach (['bookings', 'reviews', 'user_memberships'] as $related) {
+            $connection->prepare("DELETE FROM $related WHERE user_id = ?")->execute([$id]);
+        }
+        $connection->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
+        $connection->commit();
+        respond(['message' => 'User and linked bookings, reviews and memberships deleted.']);
+    }
+    // Administrators can cancel or restore any member booking.
+    if ($action === 'booking-status') {
+        $id = number_field($input, 'id', 1, PHP_INT_MAX);
+        $newStatus = $input['status'] ?? '';
+        if (!in_array($newStatus, ['confirmed', 'cancelled'], true)) {
+            respond(['error' => 'Unknown booking status.'], 422);
+        }
+        $connection->beginTransaction();
+        $query = $connection->prepare("SELECT x.*, c.capacity FROM bookings x JOIN schedule s ON s.id = x.schedule_id JOIN classes c ON c.id = s.class_id WHERE x.id = ? FOR UPDATE OF s");
+        $query->execute([$id]);
+        $booking = $query->fetch();
+        if (!$booking) {
+            $connection->rollBack();
+            respond(['error' => 'This booking no longer exists. Refresh the list.'], 404);
+        }
+        if ($newStatus === 'confirmed' && $booking['status'] !== 'confirmed') {
+            // Restoring must respect capacity and the one-class-at-a-time rule.
+            $query = $connection->prepare("SELECT COUNT(*) FROM bookings WHERE schedule_id=? AND date=? AND status='confirmed'");
+            $query->execute([$booking['schedule_id'], $booking['date']]);
+            if ((int) $query->fetchColumn() >= (int) $booking['capacity']) {
+                $connection->rollBack();
+                respond(['error' => 'This class is already full.'], 409);
+            }
+            $userId = (int) $booking['user_id'];
+            lock_booking_person($connection, $userId);
+            if ($conflict = find_time_conflict($connection, $userId, (int) $booking['schedule_id'], $booking['date'])) {
+                $connection->rollBack();
+                respond(['error' => 'Cannot restore: the member already has ' . $conflict['class_name'] . ' at ' . $conflict['start_time'] . ' on ' . $conflict['date'] . '.'], 409);
+            }
+        }
+        $connection->prepare('UPDATE bookings SET status = ? WHERE id = ?')->execute([$newStatus, $id]);
+        $connection->commit();
+        respond(['message' => $newStatus === 'cancelled' ? 'Booking cancelled.' : 'Booking restored.']);
     }
     if ($action === 'settings') {
         $settings = [];
@@ -298,6 +396,21 @@ try {
             if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $values['start_time'])) {
                 respond(['error' => 'Enter a valid class time.'], 422);
             }
+            // A room or a trainer cannot host two overlapping sessions on the same weekday.
+            $query = $connection->prepare("SELECT c.name, s.start_time, s.room,
+                    (s.room = ?) AS same_room
+                FROM schedule s JOIN classes c ON c.id = s.class_id
+                CROSS JOIN (SELECT trainer_id, duration FROM classes WHERE id = ?) AS new_class
+                WHERE s.weekday = ? AND s.id <> ?
+                  AND (s.room = ? OR (c.trainer_id IS NOT NULL AND c.trainer_id = new_class.trainer_id))
+                  AND DATE '2000-01-01' + s.start_time::time < DATE '2000-01-01' + CAST(? AS time) + make_interval(mins => new_class.duration)
+                  AND DATE '2000-01-01' + s.start_time::time + make_interval(mins => c.duration) > DATE '2000-01-01' + CAST(? AS time)
+                LIMIT 1");
+            $query->execute([$values['room'], $values['class_id'], $values['weekday'], $id, $values['room'], $values['start_time'], $values['start_time']]);
+            if ($clash = $query->fetch()) {
+                respond(['error' => sprintf('%s already has %s at %s in %s on this day.',
+                    $clash['same_room'] ? 'This room' : 'This trainer', $clash['name'], $clash['start_time'], $clash['room'])], 409);
+            }
             break;
         case 'memberships':
             $values = [
@@ -355,7 +468,7 @@ try {
         respond(['error' => 'This record is used by a schedule or booking. Remove the linked records first.'], 409);
     }
     if ($error->getCode() === '23505') {
-        respond(['error' => 'This plan code already exists. Choose another code.'], 409);
+        respond(['error' => 'A record with these details already exists (for example the same plan code).'], 409);
     }
     respond(['error' => 'The database is unavailable. Please try again shortly.'], 503);
 } catch (Throwable $error) {

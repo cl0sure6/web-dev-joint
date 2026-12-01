@@ -87,7 +87,7 @@ function seed_content(PDO $connection): void
     }
     $questions = [
         ['How do I buy a membership?', 'Explore Memberships & Pricing, then send us an enquiry with your preferred plan. Our team will help you choose and arrange your first visit.'],
-        ['Can I cancel a class?', 'For member bookings, open My bookings in your account and cancel before the class starts. For guest reservations, contact the club team with your booking reference.'],
+        ['Can I cancel a class?', 'Yes. Open My bookings in your member account and cancel before the class starts. Your spot will become available to another member.'],
         ['Is there a student discount?', 'Yes. The Student plan offers daytime access with a valid student ID. See Memberships & Pricing for the current price.'],
         ['Can I use the pool?', 'Pool access depends on your membership and the swimming schedule. Ask the club to confirm what is included before you buy.'],
         ['What should I bring to my first session?', 'Comfortable sportswear, clean indoor trainers, a water bottle, and a towel. Bring swimwear and a swimming cap if you plan to use the pool.'],
@@ -147,6 +147,48 @@ function seed_demo_schedule(PDO $connection): void
         $connection->exec("INSERT INTO settings(key,value) VALUES('demo_schedule_initialized','1') ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value");
         $connection->exec('COMMIT');
     } catch (Throwable $e) { $connection->exec('ROLLBACK'); throw $e; }
+}
+
+/**
+ * Serialises booking requests of one member until the surrounding transaction ends,
+ * so two parallel requests cannot both pass the time-conflict check below.
+ */
+function lock_booking_person(PDO $db, int $userId): void
+{
+    $db->prepare('SELECT pg_advisory_xact_lock(732105, ?)')->execute([$userId]);
+}
+
+/**
+ * Returns the member's first confirmed booking whose time interval overlaps the requested
+ * session, or null. Intervals are compared as timestamps, so classes crossing midnight work too.
+ */
+function find_time_conflict(PDO $db, int $userId, int $scheduleId, string $date): ?array
+{
+    $query = $db->prepare("WITH requested AS (
+            SELECT CAST(? AS date) + s.start_time::time AS starts_at,
+                   CAST(? AS date) + s.start_time::time + make_interval(mins => c.duration) AS ends_at
+            FROM schedule s JOIN classes c ON c.id = s.class_id WHERE s.id = ?
+        )
+        SELECT c.name AS class_name, s.start_time, b.date
+        FROM bookings b
+        JOIN schedule s ON s.id = b.schedule_id
+        JOIN classes c ON c.id = s.class_id
+        CROSS JOIN requested r
+        WHERE b.user_id = ? AND b.status = 'confirmed'
+          AND b.date BETWEEN CAST(? AS date) - 1 AND CAST(? AS date) + 1
+          AND NOT (b.schedule_id = ? AND b.date = CAST(? AS date))
+          AND b.date + s.start_time::time < r.ends_at
+          AND b.date + s.start_time::time + make_interval(mins => c.duration) > r.starts_at
+        ORDER BY b.date, s.start_time
+        LIMIT 1");
+    $query->execute([$date, $date, $scheduleId, $userId, $date, $date, $scheduleId, $date]);
+    return $query->fetch() ?: null;
+}
+
+function conflict_message(array $conflict): string
+{
+    return sprintf('You already have %s at %s on %s. You cannot attend two classes at the same time.',
+        $conflict['class_name'], $conflict['start_time'], $conflict['date']);
 }
 
 function start_session(): void

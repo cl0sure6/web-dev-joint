@@ -7,6 +7,7 @@ header('X-Frame-Options: DENY');
 try { $user = current_user(); } catch (Throwable $error) { error_log($error->getMessage()); http_response_code(503); exit('The club service is temporarily unavailable. Please try again shortly.'); }
 if (!$user) { header('Location: login.php'); exit; }
 if ($user['role'] === 'admin') { header('Location: ../admin/index.php'); exit; }
+if ($user['role'] === 'trainer') { header('Location: ../trainer/index.php'); exit; }
 if ($user['role'] !== 'user') { http_response_code(403); exit('This area is for club members. Please contact the club administrator for staff access.'); }
 ?>
 <!DOCTYPE html>
