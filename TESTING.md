@@ -29,13 +29,14 @@ Manual cases can be repeated in the browser with the demo accounts from `scripts
 | 21 | Reports | Open *Reports*, period From > To, or an invalid date | invalid | 422 with message; valid period shows 10 tables calculated by SQL |
 | 22 | Bookings list | Search "pilates", filter Cancelled, sort by member, go to page 99 | valid / boundary | Server filters the rows; page number is clamped to the last page |
 | 23 | Database down | Stop PostgreSQL and open the site | error handling | API answers 503 "The database is unavailable…", pages show a friendly message, details only in the PHP error log |
-| 24 | Trainer sign-in | Admin clicks *Create sign-in* for a trainer; email already used / password under 12 characters | valid / invalid | Sign-in created and works at `/trainer/login.php`; 409 / 422 for bad input; a second sign-in for the same trainer → 409 |
-| 25 | Trainer access | Member or admin credentials on `/trainer/login.php`; trainer calls `admin-data` or `member-data` | unauthorized | "not a trainer account"; 401 / 403 |
+| 24 | Trainer sign-in | Admin clicks *Create sign-in* for a trainer; email already used / password under 12 characters | valid / invalid | Sign-in created and works on the staff sign-in `/admin/login.php`; 409 / 422 for bad input; a second sign-in for the same trainer → 409 |
+| 25 | Staff sign-in | Admin and trainer sign in on `/admin/login.php`; member credentials there; old `/trainer/login.php`; trainer opens `/admin/index.php` or calls `admin-data` / `member-data` | valid / unauthorized | Admin → administration, trainer → trainer area; member gets "no staff access"; old address redirects (301); trainer is sent back to the trainer area; 401 / 403 from the APIs |
 | 26 | Trainer data isolation | Trainer requests `trainer-session` or `trainer-attendance` for another trainer's class (changing ids in DevTools) | unauthorized | 404 "not in your schedule / not in one of your sessions" |
 | 27 | Attendance timing | Mark attendance for a session that has not started; for one older than 28 days | boundary | 409 with an explanation; buttons are disabled in the UI before the start |
 | 28 | Attendance | Mark Present, switch to Absent, click again to clear; invalid value `late` | valid / invalid | Summary updates without reload; 422 for `late`; *Reports → Attendance and no-shows* counts the marks |
 | 29 | Remove sign-in | Admin removes a trainer's sign-in while the trainer is signed in | business rule | The trainer's next request returns 401 and redirects to sign-in |
 | 30 | Coaches page | Open *Coaches*; admin edits a trainer's bio/photo, tries photo `../config.local.php` | valid / security | Cards show database trainers with their classes; only images from `assets/` are accepted (422 otherwise) |
+| 31 | Trainer password reset | Admin clicks *Reset password* for a trainer and sets a new password (also try 11 characters, and a member calling the API) | valid / invalid / unauthorized | Trainer is signed out everywhere; old password fails, new one works; 422 for a short password; 401 for non-admins; 409 if the trainer has no sign-in |
 
 ## Errors and edge cases to demonstrate
 

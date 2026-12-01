@@ -253,6 +253,19 @@ try {
             $connection->commit();
             respond(['message' => 'Trainer sign-in removed.']);
         }
+        // An administrator sets a new password, e.g. when a trainer forgot it.
+        // The password stamp in every trainer session no longer matches, so they are signed out everywhere.
+        if (($input['reset_password'] ?? false) === true) {
+            if (!$trainer['user_id']) {
+                $connection->rollBack();
+                respond(['error' => 'This trainer has no sign-in yet. Create one first.'], 409);
+            }
+            $password = member_password($input);
+            $connection->prepare("UPDATE users SET password_hash = ? WHERE id = ? AND role = 'trainer'")
+                ->execute([password_hash($password, PASSWORD_DEFAULT), $trainer['user_id']]);
+            $connection->commit();
+            respond(['message' => 'New password set for ' . $trainer['name'] . '. They were signed out on all devices; share the new password with them.']);
+        }
         if ($trainer['user_id']) {
             $connection->rollBack();
             respond(['error' => 'This trainer already has a sign-in. Remove it first to create a new one.'], 409);

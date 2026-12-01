@@ -28,7 +28,7 @@ async function api(action, data = null, query = '') {
     });
     let result;
     try { result = await response.json(); } catch { throw new Error('The club service is unavailable. Please try again shortly.'); }
-    if (response.status === 401) { window.location.href = 'login.php'; throw new Error('Your session expired. Please sign in again.'); }
+    if (response.status === 401) { window.location.href = '../admin/login.php'; throw new Error('Your session expired. Please sign in again.'); }
     if (!response.ok) throw new Error(result.error || 'Please try again.');
     if (result.csrf) {
         csrf = result.csrf;

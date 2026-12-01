@@ -7,8 +7,8 @@ member accounts, a trainer area and a club administration with statistical repor
 |------|---------|--------|
 | Visitor | none | browse the site, schedule with live free places, prices and coaches, send a message. *Book* asks to sign in |
 | Member | self-registration at `/account/login.php` | manage own bookings, profile, reviews, see membership |
-| Trainer | account created by an admin, `/trainer/login.php` | see own sessions and who booked, mark attendance, edit own profile |
-| Administrator | `/admin/login.php` | manage the whole club, trainer sign-ins, reports |
+| Trainer | account created by an admin, staff sign-in `/admin/login.php` | see own sessions and who booked, mark attendance, edit own profile |
+| Administrator | staff sign-in `/admin/login.php` | manage the whole club, trainer sign-ins, reports |
 
 **Stack:** HTML, CSS, vanilla JavaScript (Fetch API + JSON), PHP 8.1+, PostgreSQL 14+.
 
@@ -46,8 +46,8 @@ member accounts, a trainer area and a club administration with statistical repor
 |------|-------|----------|-----------|
 | Administrator | `admin@form.test` | `DemoAdmin2026!` | `/admin/login.php` |
 | Member | `member@form.test` | `DemoMember2026!` | `/account/login.php` |
-| Trainer (Sophia Williams) | `trainer@form.test` | `DemoTrainer2026!` | `/trainer/login.php` |
-| Other trainers | `olivia.brown@form.test`, `emma.thompson@form.test`, `alex.morgan@form.test`, `aliya.nurmagambetova@form.test` | `DemoTrainer2026!` | `/trainer/login.php` |
+| Trainer (Sophia Williams) | `trainer@form.test` | `DemoTrainer2026!` | `/admin/login.php` |
+| Other trainers | `olivia.brown@form.test`, `emma.thompson@form.test`, `alex.morgan@form.test`, `aliya.nurmagambetova@form.test` | `DemoTrainer2026!` | `/admin/login.php` |
 | Other members | `daniyar.seitkali@form.test`, `madina.omarova@form.test`, … | `DemoMember2026!` | `/account/login.php` |
 
 Change or remove these accounts before using a public deployment.
@@ -96,6 +96,8 @@ cancelling classes, upcoming / past bookings, current membership.
 ### Trainer area (`/trainer`)
 Trainers do not register themselves: an administrator opens *Trainers*, clicks **Create sign-in** and
 gives the trainer an email and a temporary password (the trainer changes it in *My profile*).
+Trainers and administrators use the same **Staff access** page (`/admin/login.php`); after sign-in each
+role is sent to its own area. The old `/trainer/login.php` address redirects there.
 
 - **My schedule:** the trainer's sessions for a week (previous/next week, up to 28 days back and ahead)
   with bookings and how many attendees are already marked.
@@ -113,8 +115,8 @@ user management; membership assignment with payment; club information.
 - **Bookings:** server-side search, status/type/date filters, sorting and pagination (JSON API);
   admins can cancel or restore any reservation (capacity and time conflicts are re-checked).
 - **Schedule rules:** a room or a trainer cannot have two overlapping sessions on the same weekday.
-- **Trainers:** a *Sign-in* column shows which trainers can use the trainer area; *Create sign-in* /
-  *Remove sign-in* manage it. Deleting a trainer also deletes their sign-in.
+- **Trainers:** a *Sign-in* column shows which trainers can use the trainer area; *Create sign-in*,
+  *Reset password* (signs the trainer out on all devices) and *Remove sign-in* manage it. Deleting a trainer also deletes their sign-in.
 - **Reports:** 11 statistical reports for a chosen period, including attendance and no-show rate per class.
 
 ## End-term requirements map
@@ -134,7 +136,7 @@ user management; membership assignment with payment; club information.
 | ≥ 3 JavaScript features, DOM, events, client validation | Schedule & booking, account page, admin editors, live table search/sort, sign-in/registration and profile form validation, confirmation dialogs |
 | ≥ 2 AJAX operations, JSON endpoints, loading/empty/error states | `api.php?action=public-schedule`, `member-schedule`, `admin-bookings`, `admin-reports`, … |
 | Security | Prepared statements, `password_hash`, CSRF tokens, escaping (`escape()` / `escapeHtml`), rate limiting, session regeneration, ownership checks, whitelisted table/sort names |
-| Testing (≥ 10 cases) | `TESTING.md` (30 cases), `tests/member-integration.cjs` (57 check groups) |
+| Testing (≥ 10 cases) | `TESTING.md` (31 cases), `tests/member-integration.cjs` (60 check groups) |
 
 ## Run the automated tests
 

@@ -591,28 +591,50 @@ accountDialog.setAttribute('aria-labelledby', 'account-dialog-title');
 accountDialog.innerHTML = `<header><h2 id="account-dialog-title">Create trainer sign-in</h2><button type="button" class="icon-button" data-close-account aria-label="Close dialog">×</button></header>
     <form id="account-form" class="stacked-form" novalidate>
         <p id="account-dialog-intro" class="small-note"></p>
-        <label>Email address<input type="email" name="email" maxlength="200" autocomplete="off" required></label>
-        <label>Temporary password<input type="text" name="password" minlength="12" maxlength="72" autocomplete="off" required></label>
-        <p class="small-note">12–72 characters. The trainer can change it in the trainer area.</p>
+        <label id="account-email-field">Email address<input type="email" name="email" maxlength="200" autocomplete="off" required></label>
+        <label><span id="account-password-label">Temporary password</span><input type="text" name="password" minlength="12" maxlength="72" autocomplete="off" required></label>
+        <p class="small-note">12–72 characters. The trainer can change it later in the trainer area.</p>
         <p id="account-status" class="form-status" role="status" aria-live="polite"></p>
-        <div class="dialog-actions"><button type="button" class="button button--outline" data-close-account>Cancel</button><button type="submit" class="button">Create sign-in ↗</button></div>
+        <div class="dialog-actions"><button type="button" class="button button--outline" data-close-account>Cancel</button><button type="submit" class="button" id="account-submit">Create sign-in ↗</button></div>
     </form>`;
 document.body.append(accountDialog);
 let accountTrainerId = 0;
+let accountMode = 'create'; // 'create' a new sign-in or 'reset' the password of an existing one
 accountDialog.addEventListener('click', (event) => { if (event.target.closest('[data-close-account]')) accountDialog.close(); });
+function openAccountDialog(trainer, mode) {
+    accountTrainerId = Number(trainer.id);
+    accountMode = mode;
+    const reset = mode === 'reset';
+    document.getElementById('account-form').reset();
+    document.getElementById('account-status').textContent = '';
+    document.getElementById('account-dialog-title').textContent = reset ? 'Set a new trainer password' : 'Create trainer sign-in';
+    document.getElementById('account-email-field').hidden = reset;
+    document.getElementById('account-password-label').textContent = reset ? 'New password' : 'Temporary password';
+    document.getElementById('account-submit').textContent = reset ? 'Set new password ↗' : 'Create sign-in ↗';
+    document.getElementById('account-dialog-intro').textContent = reset
+        ? `${trainer.name} (${trainer.account_email}) will be signed out on all devices and must use the new password.`
+        : `${trainer.name} will sign in through Staff access (/admin/login.php) to see their sessions and mark attendance.`;
+    accountDialog.showModal();
+}
 document.getElementById('account-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
     const status = document.getElementById('account-status');
+    const submit = document.getElementById('account-submit');
     const data = Object.fromEntries(new FormData(form));
+    const reset = accountMode === 'reset';
     status.classList.add('form-status--error');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) { status.textContent = 'Enter a valid email address.'; return; }
+    if (!reset && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) { status.textContent = 'Enter a valid email address.'; return; }
     if (data.password.length < 12) { status.textContent = 'The password needs at least 12 characters.'; return; }
+    if (data.password.length > 72) { status.textContent = 'The password can have at most 72 characters.'; return; }
     status.classList.remove('form-status--error');
-    status.textContent = 'Creating…';
-    form.querySelector('button[type="submit"]').disabled = true;
+    status.textContent = reset ? 'Saving…' : 'Creating…';
+    submit.disabled = true;
     try {
-        const result = await request('trainer-account', { trainer_id: accountTrainerId, email: data.email.trim(), password: data.password });
+        const payload = reset
+            ? { trainer_id: accountTrainerId, reset_password: true, password: data.password }
+            : { trainer_id: accountTrainerId, email: data.email.trim(), password: data.password };
+        const result = await request('trainer-account', payload);
         accountDialog.close();
         await loadData();
         setStatus(result.message);
@@ -620,7 +642,7 @@ document.getElementById('account-form').addEventListener('submit', async (event)
         status.textContent = error.message;
         status.classList.add('form-status--error');
     } finally {
-        form.querySelector('button[type="submit"]').disabled = false;
+        submit.disabled = false;
     }
 });
 function addTrainerAccountButtons() {
@@ -628,19 +650,25 @@ function addTrainerAccountButtons() {
     view.querySelectorAll('[data-edit]').forEach((edit) => {
         const trainer = club.trainers.find((t) => Number(t.id) === Number(edit.dataset.edit));
         if (!trainer) return;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'text-button';
-        button.dataset.trainerAccount = trainer.id;
-        button.textContent = trainer.account_email ? 'Remove sign-in' : 'Create sign-in';
-        edit.after(button);
+        const actions = trainer.account_email ? [['reset', 'Reset password'], ['remove', 'Remove sign-in']] : [['create', 'Create sign-in']];
+        let after = edit;
+        actions.forEach(([action, label]) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'text-button';
+            button.dataset.trainerAccount = trainer.id;
+            button.dataset.accountAction = action;
+            button.textContent = label;
+            after.after(button);
+            after = button;
+        });
     });
 }
 view.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-trainer-account]');
     if (!button) return;
     const trainer = club.trainers.find((t) => Number(t.id) === Number(button.dataset.trainerAccount));
-    if (trainer.account_email) {
+    if (button.dataset.accountAction === 'remove') {
         if (!window.confirm(`Remove the sign-in ${trainer.account_email}? ${trainer.name} will no longer be able to open the trainer area. Classes and bookings stay unchanged.`)) return;
         button.disabled = true;
         try {
@@ -653,9 +681,5 @@ view.addEventListener('click', async (event) => {
         }
         return;
     }
-    accountTrainerId = Number(trainer.id);
-    document.getElementById('account-form').reset();
-    document.getElementById('account-status').textContent = '';
-    document.getElementById('account-dialog-intro').textContent = `${trainer.name} will sign in at /trainer/login.php to see their sessions and mark attendance.`;
-    accountDialog.showModal();
+    openAccountDialog(trainer, button.dataset.accountAction === 'reset' ? 'reset' : 'create');
 });

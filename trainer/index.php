@@ -17,7 +17,7 @@ try {
     http_response_code(503);
     exit('The club service is temporarily unavailable. Please try again shortly.');
 }
-if (!$user) { header('Location: login.php'); exit; }
+if (!$user) { header('Location: ../admin/login.php'); exit; }
 if ($user['role'] !== 'trainer') { http_response_code(403); exit('This area is for club trainers.'); }
 if (!$trainer) { http_response_code(403); exit('Your account is not linked to a trainer profile. Please contact the administrator.'); }
 ?>
@@ -26,7 +26,7 @@ if (!$trainer) { http_response_code(403); exit('Your account is not linked to a 
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="csrf-token" content="<?= escape($_SESSION['csrf']) ?>"><title>Trainer area — FORM</title><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="../account/style.css"><link rel="stylesheet" href="style.css"><script src="script.js" defer></script></head>
 <body class="member-page">
 <a class="skip-link" href="#trainer-content">Skip to content</a>
-<header class="member-header"><a class="logo" href="../index.html"><span class="logo-mark" aria-hidden="true">ƒ</span> FORM<span class="logo-caption">TRAINER AREA</span></a><a class="back-to-club" href="../index.html">Back to the club ↗</a><form method="post" action="../account/logout.php"><input type="hidden" name="csrf" value="<?= escape($_SESSION['csrf']) ?>"><button type="submit" class="member-signout">Sign out</button></form></header>
+<header class="member-header"><a class="logo" href="../index.html"><span class="logo-mark" aria-hidden="true">ƒ</span> FORM<span class="logo-caption">TRAINER AREA</span></a><a class="back-to-club" href="../index.html">Back to the club ↗</a><form method="post" action="../admin/logout.php"><input type="hidden" name="csrf" value="<?= escape($_SESSION['csrf']) ?>"><button type="submit" class="member-signout">Sign out</button></form></header>
 <div class="member-layout">
 <aside class="member-sidebar"><p class="eyebrow">COACHING</p><nav aria-label="Trainer area"><a href="#schedule" aria-current="page"><span>01</span> My schedule</a><a href="#profile"><span>02</span> My profile</a></nav><p class="sidebar-note">Mark attendance<br>after each class.</p></aside>
 <main id="trainer-content" class="member-main">
