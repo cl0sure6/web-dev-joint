@@ -1,0 +1,12 @@
+# Kept out of the image: secrets, local data, tooling and coursework files.
+.git
+.claude
+config.local.php
+config.local.php.bak
+var/
+tests/
+tmp/
+output/
+**/.DS_Store
+Dockerfile
+.dockerignore

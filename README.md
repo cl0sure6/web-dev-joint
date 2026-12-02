@@ -156,3 +156,8 @@ Any PHP host with `pdo_pgsql` works (Apache uses `.htaccess`, which blocks `back
 (e.g. Neon, Supabase, Render). Set the `CLUB_DB_*` environment variables (with `CLUB_DB_SSLMODE=require`),
 run `php scripts/init-db.php` and `php scripts/seed-demo.php` once, and create a real administrator.
 Never commit `config.local.php`.
+
+The included `Dockerfile` (PHP 8.4 + Apache + `pdo_pgsql`) runs the site on Render or any Docker host:
+it listens on `$PORT`, applies `.htaccess`, and marks the session cookie `Secure` behind an HTTPS proxy.
+To fill a hosted database from your own computer, set the `CLUB_DB_*` variables in that terminal first,
+then run `php scripts/init-db.php` and `php scripts/seed-demo.php`.
